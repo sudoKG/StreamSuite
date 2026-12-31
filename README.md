@@ -37,6 +37,8 @@ StreamSuite handles chat and browser overlays. Keep your encoder and any service
 
 **Try it before you go live.** Hover over a sample message and click the pin. You’ll see a Spotlight preview above chat. Demo messages stay out of your OBS sources.
 
+**Listen to chat hands-free.** Click the arrow beside the speaker to choose a voice, speed and volume. Browser voices work out of the box. The [optional natural voice pack](docs/guide.md#optional-natural-voices) adds 28 offline English voices and takes about 178 MB outside the project folder.
+
 ## Platforms
 
 | Platform | What to enter | Reading chat | Viewer count |

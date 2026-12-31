@@ -74,6 +74,7 @@ test('Application, SSE, channel pairing, activity, search, bookmarks, removal an
     '/activity',
     '/app.js',
     '/speech.js',
+    '/natural.js',
     '/spotlight.html',
     '/spotlight-overlay.js',
     '/spotlight.js',
@@ -88,6 +89,18 @@ test('Application, SSE, channel pairing, activity, search, bookmarks, removal an
   for (const path of ['/server.mjs', '/data/streamsuite.sqlite', '/../server.mjs'])
     assert.equal((await fetch(origin + path)).status, 404)
   await assert.rejects(call({ op: 'add' }, 'https://example.com'), /denied/)
+  const speech = { voice: 'af_heart', text: 'Hello', speed: 1 }
+  await assert.rejects(call(speech, 'https://example.com', '/speech'), /denied/)
+  await assert.rejects(call({ ...speech, voice: 'unknown' }, origin, '/speech'), /unavailable/)
+  const { naturalVoices } = await state()
+  assert.ok(Array.isArray(naturalVoices))
+  if (!naturalVoices.length) {
+    await assert.rejects(call(speech, origin, '/speech'), /unavailable/)
+  } else {
+    assert.ok(naturalVoices.includes('af_heart'))
+    await assert.rejects(call({ ...speech, speed: 3 }, origin, '/speech'), /speed/)
+    await assert.rejects(call({ ...speech, text: 'x'.repeat(321) }, origin, '/speech'), /text/)
+  }
   const id = await call({ op: 'add', platform: 'TikTok', name: '@local_test' })
   assert.equal((await state()).channels[0].status, 'Pair tab')
   const key = await call({ op: 'pair', id })

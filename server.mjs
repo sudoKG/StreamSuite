@@ -3,6 +3,7 @@ import { begin, finish, revokeLocal } from './oauth.mjs'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
+import { naturalVoices, synthesize } from './voices/service.mjs'
 import { prepareStorage } from './storage.mjs'
 import { randomUUID, randomBytes, createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
@@ -456,7 +457,7 @@ const server = createServer(async (req, res) => {
           ? !/^(chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[a-f0-9-]{36})$/.test(
               req.headers.origin || '',
             )
-          : req.headers.origin !== origin || path !== '/api'
+          : req.headers.origin !== origin || (path !== '/api' && path !== '/speech')
       )
         return respond({ error: 'Origin denied' }, 403)
       let body = ''
@@ -466,6 +467,11 @@ const server = createServer(async (req, res) => {
         if (body.length > 150000) throw Error('Request too large')
       }
       const a = JSON.parse(body)
+      if (path === '/speech') {
+        const audio = await synthesize(a)
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream' })
+        return res.end(audio)
+      }
       if (path === '/bridge') {
         const c = channels.find((c) => c.key && c.key === a.key && c.platform === a.platform)
         if (!c) throw Error('Pair this tab again using a new code')
@@ -493,6 +499,7 @@ const server = createServer(async (req, res) => {
       return respond({
         channels: safe(),
         viewerCounts: true,
+        naturalVoices: naturalVoices(),
         prefs,
         started,
         poll,

@@ -1,4 +1,5 @@
 node_modules/
+voices/model/
 data/
 .env
 .env.*

@@ -103,6 +103,18 @@ Click the **down arrow beside the speaker** above chat to open **TTS settings**,
 
 Use **Test voice** to hear the current choices, then **Save settings** to apply them to new messages. The preview interrupts any speech already playing. StreamSuite may skip messages if the speech queue is full.
 
+#### Optional natural voices
+
+The standard download includes browser speech. For 28 additional US and UK English voices, double-click **Install natural voices.cmd** in the extracted folder. This one-time setup uses npm and downloads the [Kokoro model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) from Hugging Face. Allow about 1 GB of temporary space. The installed pack used 178 MB on Windows x64 and lives in `%LOCALAPPDATA%\StreamSuite\Kokoro-1`, separate from the project.
+
+1. Refresh the chat after installation. If you upgraded from an older StreamSuite server, stop and relaunch it between broadcasts first.
+2. Click the down arrow beside the speaker. Under **Voice**, try **Heart** or **Michael** for US English, or **Emma** for UK English.
+3. Choose **Test voice**, then **Save settings**. The speaker toggles automatic reading.
+
+Kokoro runs locally on the CPU without a subscription or API key. The first message can take a few seconds while the model loads. To keep up with live chat, natural speech reads up to 320 characters including the name and keeps one message waiting. The speech process closes after three idle minutes. StreamSuite does not save the audio.
+
+To remove the pack, select **Browser default**, save and stop StreamSuite. Delete only the `Kokoro-1` folder at the path above. To reinstall, run the installer again.
+
 ### Other settings
 
 **Settings** also controls dashboard appearance and optional currency conversion. Currency conversion requests daily rates from Frankfurter and leaves the original amount visible. Activity filtering applies to overlay alerts and read-aloud. Ctrl+K opens search. Scrolling up pauses the feed. Choose Resume to catch up.

@@ -23,6 +23,7 @@ import { demo } from './demo.js'
 import { spotlightTools } from './spotlight-tools.js'
 import { notesTools } from './notes.js'
 import { viewerStrip } from './audience.js'
+import { enableAudio, isNatural, stopSpeech } from './natural.js'
 import { populateVoices, readText, speechRate, volumePercent } from './speech.js'
 const path = location.pathname,
   params = new URLSearchParams(location.search),
@@ -699,7 +700,13 @@ function speechControls() {
   const speed = speechRate(prefs.speechSpeed).toFixed(1)
   return `<div class="stack speech-controls">
     <label>Read aloud<select name="speak">${options(['Chat', 'Activity', 'Both'], prefs.speak)}</select></label>
-    <label>Voice<select id="speechVoice" name="speechVoice"></select></label>
+    <label>Voice<select id="speechVoice" name="speechVoice" aria-label="Voice" aria-describedby="speechHint"></select>
+      <small id="speechHint">${live.naturalVoices?.length
+        ? live.naturalVoices.length + ' natural voices installed locally. Try Heart, Bella or Michael.'
+        : live.naturalVoices
+          ? 'Optional · Run “Install natural voices.cmd” for 28 offline voices (~178 MB), then refresh.'
+          : 'Restart StreamSuite after your session to enable the optional natural voices.'}</small>
+    </label>
     <div>
       <div class="row"><label class="grow" for="speechVolume">TTS volume</label><output for="speechVolume">${volume}%</output></div>
       <input type="range" id="speechVolume" name="speechVolume" min="0" max="100" value="${volume}" aria-valuetext="${volume}%">
@@ -713,12 +720,12 @@ function speechControls() {
 }
 function speechSettings() {
   dialog('TTS settings', `<form id="speechForm">${speechControls()}<button class="btn primary">Save settings</button></form>`)
-  populateVoices($('#speechVoice'), prefs.speechVoice)
+  populateVoices($('#speechVoice'), prefs.speechVoice, live.naturalVoices)
 }
 if (!overlay && window.speechSynthesis) {
   window.speechSynthesis.addEventListener('voiceschanged', () => {
     const select = $('#speechVoice')
-    if (modal.open && select) populateVoices(select)
+    if (modal.open && select) populateVoices(select, select.value, live.naturalVoices)
   })
   if (prefs.speechVoice) window.speechSynthesis.getVoices()
 }
@@ -736,7 +743,7 @@ function settings() {
  <label>Supporter currency<select name="currency">${options(['Original', 'USD', 'CAD', 'EUR', 'GBP', 'AUD', 'JPY', 'INR', 'BRL', 'MXN', 'CHF', 'KRW'], prefs.currency)}</select></label>
  <p>Conversions use approximate daily rates from Frankfurter. History is stored on this computer for 30 days.</p><button class="btn primary">Save settings</button></form>`,
   )
-  populateVoices($('#speechVoice'), prefs.speechVoice)
+  populateVoices($('#speechVoice'), prefs.speechVoice, live.naturalVoices)
 }
 function filter() {
   dialog(
@@ -1000,7 +1007,7 @@ function speak(m) {
     (!m.event && prefs.speak === 'Activity')
   )
     return
-  readText(m.name + ' ' + (m.event ? m.detail + ' ' : '') + (m.text || ''), prefs)
+  readText(m.name + ' ' + (m.event ? m.detail + ' ' : '') + (m.text || ''), prefs, toast)
 }
 function speechValues(form) {
   const fields = form.elements
@@ -1011,18 +1018,31 @@ function speechValues(form) {
     speechVoice: fields.speechVoice.value,
   }
 }
-function testVoice() {
-  if (!window.speechSynthesis) return toast('Read aloud is unavailable in this browser')
+async function testVoice() {
   const values = speechValues($('#speechVoice').form)
   if (!values.speechVolume) return toast('TTS is muted. Raise the volume to test the voice.')
-  window.speechSynthesis.cancel()
-  readText('Welcome to StreamSuite. This is how your chat will sound.', values)
+  const button = $('[data-a="testVoice"]')
+  const label = button.querySelector('span')
+  stopSpeech()
+  if (isNatural(values.speechVoice)) {
+    button.disabled = true
+    label.textContent = 'Generating preview…'
+  }
+  try {
+    await readText('Welcome to StreamSuite. This is how your chat will sound.', values, toast)
+  } finally {
+    button.disabled = false
+    label.textContent = 'Test voice'
+  }
 }
 function voice() {
-  if (!window.speechSynthesis) return toast('Read aloud is unavailable in this browser')
+  if (!speechOn) {
+    if (isNatural(prefs.speechVoice)) enableAudio()
+    else if (!window.speechSynthesis) return toast('Read aloud is unavailable in this browser')
+  }
   speechOn = !speechOn
   bar()
-  if (!speechOn) window.speechSynthesis.cancel()
+  if (!speechOn) stopSpeech()
   else {
     toast(
       volumePercent(prefs.speechVolume)
@@ -1419,6 +1439,7 @@ async function submit(f) {
       return
     }
   }
+  if (speechOn && isNatural(values.speechVoice)) enableAudio()
   await api('prefs', { values })
   Object.assign(prefs, values)
   close()
@@ -1567,8 +1588,8 @@ source.onmessage = (e) => {
   if (type === 'prefs') {
     const regular = ({ spotlight, spotStyle, ...rest }) => JSON.stringify(rest)
     const spotOnly = regular(prefs) === regular(p)
+    if (!overlay && !spotOnly && (p.speechVolume === 0 || p.speechVoice !== prefs.speechVoice)) stopSpeech()
     prefs = live.prefs = p
-    if (!spotOnly && !overlay && p.speechVolume === 0) window.speechSynthesis?.cancel()
     if (spotOnly) {
       if (!overlay && !activityOnly && !preview) spot.sync()
       return
