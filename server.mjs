@@ -1,5 +1,6 @@
 import { Counter, startCounter } from './tally.mjs'
 import { begin, finish, revokeLocal } from './oauth.mjs'
+import { chatWindows } from './senders/index.mjs'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
@@ -59,17 +60,22 @@ const counter = new Counter(
   () => refresh(),
 )
 const safe = () =>
-  channels.map(({ auth, stop, key, last, ...c }) => ({
-    ...c,
-    viewers: counter.read(c).count ?? c.viewers,
-    account: auth?.login,
-  }))
+  channels.map((channel) => {
+    const { auth, stop, key, last, ...c } = channel
+    return {
+      ...c,
+      viewers: counter.read(c).count ?? c.viewers,
+      account: auth?.login,
+      sender: senders.status(channel),
+    }
+  })
 function broadcast(type, payload) {
   const data = 'data: ' + JSON.stringify({ type, payload }) + '\n\n'
   for (const res of clients) res.write(data)
 }
 const installer = voiceInstaller((status) => broadcast('voiceInstall', status))
 const refresh = () => broadcast('channels', safe())
+const senders = chatWindows(refresh)
 const savePoll = () => {
   put('poll', poll)
   broadcast('poll', poll)
@@ -227,6 +233,7 @@ async function command(a) {
     return result
   }
   if (op === 'shutdown') {
+    await senders.close()
     setTimeout(() => {
       broadcast('shutdown', null)
       for (const c of channels) c.stop()
@@ -343,6 +350,8 @@ async function command(a) {
     if (op === 'send' && !a.text?.trim()) throw Error('Enter a message')
     const reply = a.reply && message(a.reply)
     return each(a.ids, async (c) => {
+      if (op === 'send' && !c.auth && senders.status(c))
+        return senders.send(c, reply ? '@' + reply.name + ' ' + a.text : a.text)
       const native = reply?.c === c.id && c.platform !== 'YouTube' && reply.remote
       await action(c, {
         ...a,
@@ -358,9 +367,15 @@ async function command(a) {
     })
   }
   const c = find(id)
+  if (op === 'openSender') return senders.connect(c)
+  if (op === 'showSender') return senders.show(c)
+  if (op === 'confirmSender') return senders.navigate(c, false)
+  if (op === 'signInSender') return senders.navigate(c, true)
+  if (op === 'disconnectSender') return senders.disconnect(c)
   if (op === 'oauth') return begin(c, a.client, a.secret, port)
   if (op === 'remove') {
     if (poll?.ids[id] && !poll.ended) throw Error('End or dismiss the poll first')
+    senders.disconnect(c)
     revokeLocal(c)
     c.stop()
     if (prefs.spotlight?.c === id) {
@@ -394,6 +409,7 @@ async function command(a) {
   }
   if (op === 'auth') {
     const auth = await authorize(c, { token: a.token.trim(), client: a.client?.trim() })
+    senders.disconnect(c)
     revokeLocal(c)
     c.auth = auth
     c.bridge = false
@@ -450,6 +466,7 @@ const server = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8')
     try {
       await finish(new URL(req.url, origin).searchParams, channels, (c) => {
+        senders.disconnect(c)
         persist()
         start(c)
         refresh()
@@ -517,6 +534,7 @@ const server = createServer(async (req, res) => {
         channels: safe(),
         viewerCounts: true,
         builtInReaders: true,
+        browserSending: senders.available,
         naturalVoices: naturalVoices(),
         voiceInstall: installer.current(),
         prefs,

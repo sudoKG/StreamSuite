@@ -940,6 +940,28 @@ label.tick {
 dialog .btn {
   height: 40px;
 }
+.sender-panel {
+  background: var(--side);
+}
+.sender-panel[data-status='Ready'] {
+  border-color: var(--green);
+}
+.sender-panel[data-status='Ready'] small {
+  color: var(--green);
+}
+.sender-panel .brand {
+  width: 20px;
+}
+.sender-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sender-actions .btn {
+  flex: auto;
+  padding-inline: 9px;
+  height: 34px;
+  font-size: 12px;
+}
 dialog .message {
   padding: 8px;
   gap: 10px;

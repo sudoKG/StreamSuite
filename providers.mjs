@@ -487,23 +487,26 @@ export function connect(c, { status, add, remove, counts }) {
     )
     if (closed || yt !== client) client.stop()
   }
-  let kickId,
+  let kickChannelId,
     kickChecked = 0
   async function kick() {
-    if (!kickId || Date.now() - kickChecked > 60000) {
+    if (!kickChannelId || Date.now() - kickChecked > 60000) {
       const info = await json('https://kick.com/api/v2/channels/' + enc(c.name.toLowerCase()))
       if (closed) return
-      kickId = info.chatroom?.id
-      if (!kickId) throw Error('Room unavailable')
+      // The history endpoint and its chat_id field use the channel ID.
+      // chatroom.id can return an empty list or a different channel.
+      kickChannelId = info.id
+      if (!/^\d+$/.test(String(kickChannelId))) throw Error('Channel unavailable')
       kickChecked = Date.now()
       counts(info.livestream?.viewer_count || 0, info.livestream?.session_title)
     }
-    const { data } = await json('https://web.kick.com/api/v1/chat/' + kickId + '/history')
+    const { data } = await json('https://web.kick.com/api/v1/chat/' + kickChannelId + '/history')
     if (closed) return
     if (!Array.isArray(data?.messages)) throw Error('Chat unavailable')
     if (!loaded || c.status !== 'Connected') report('Connected', 'Public chat · checks every 5 seconds')
     loaded = true
     for (const m of data.messages.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
+      if (m.chat_id != null && String(m.chat_id) !== String(kickChannelId)) continue
       if (!m.sender?.username || !m.content || !m.id || seen.has(m.id)) continue
       seen.add(m.id)
       const images = {}

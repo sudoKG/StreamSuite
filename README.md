@@ -52,7 +52,7 @@ StreamSuite handles chat and browser overlays. Keep your encoder and any service
 
 **TikTok and X work without an extension.** StreamSuite opens the live page in a muted Windows reader. If a platform needs sign-in, select **Manage → Open reader window**. The first connection downloads about 10 MB of Microsoft WebView2 support files. See [reader setup and limitations](docs/guide.md#tiktok-and-x).
 
-[Connect an account](docs/guide.md#account-access) to send messages, moderate chat or update stream titles on supported channels. You can also run polls across eligible Twitch and YouTube channels. Public readers can miss events or require sign-in. See [platform limits](docs/guide.md#channel-support).
+**Send chat without developer keys.** Choose **Connect to send** below the message box for Twitch, Kick or YouTube. Sign in on the platform in a separate Chrome or Edge window, then confirm in StreamSuite. Keep that window open or minimized. This experimental Windows feature needs no extension. Sites may restrict sign-in or change their chat controls. [Account setup](docs/guide.md#account-access) also covers API access for moderation, stream edits and polls. See [platform limits](docs/guide.md#channel-support).
 
 ## OBS setup
 
@@ -84,7 +84,7 @@ Open **Tools → Spotlight** to choose a theme, accent color and timer. Pin a li
 
 - **Chat history and bookmarks** expire after 30 days in the local SQLite database.
 - **Private notes** stay in the browser profile where you wrote them. Clearing site data removes them. Notes never appear in overlays.
-- **Sign-in tokens** stay in memory. Reconnect authorized accounts after restarting StreamSuite.
+- **API tokens** stay in memory. Reconnect after restarting StreamSuite. The dedicated chat browser can remember site sign-ins on this PC. Sign out on the site to remove access.
 
 Use a trusted computer. Local storage is unencrypted. Keep ports `4788` and `4789` private.
 

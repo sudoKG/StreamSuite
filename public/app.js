@@ -23,6 +23,7 @@ import { demo } from './demo.js'
 import { spotlightTools } from './spotlight-tools.js'
 import { notesTools } from './notes.js'
 import { viewerStrip } from './audience.js'
+import { supportsChat, canSend, senderPanel } from './senders.js'
 import { enableAudio, isNatural, stopNatural, stopSpeech } from './natural.js'
 import { populateVoices, readText, speechRate, volumePercent } from './speech.js'
 const path = location.pathname,
@@ -117,10 +118,10 @@ const isMention = (m) =>
   [name(), ...chans().map((c) => c.name)].some(
     (n) => n && m.text?.toLowerCase().includes('@' + n.toLowerCase()),
   )
-const eligible = () =>
-  chans().filter((c) => c.account && ['Twitch', 'Kick', 'YouTube'].includes(c.platform))
+const eligible = () => chans().filter((c) => c.account && supportsChat(c))
+const destinations = () => chans().filter(canSend)
 function defaultTargets() {
-  targets = eligible()
+  targets = destinations()
     .filter((c) => !current() || view === c.id)
     .map((c) => c.id)
 }
@@ -195,7 +196,7 @@ function resumeChat() {
   const state = JSON.parse(saved)
   if (state.started !== live.started || state.preview !== preview) return
   if (channel(state.view) || ['all', 'mentions', 'saved'].includes(state.view)) view = state.view
-  targets = state.targets.filter((id) => eligible().some((c) => c.id === id))
+  targets = state.targets.filter((id) => destinations().some((c) => c.id === id))
   reply = state.replyId ? lookup(state.replyId) : null
   paused = state.paused
   body.classList.toggle('focus', state.focus)
@@ -417,12 +418,18 @@ function activity() {
       .join('') ||
     empty('Activity', 'No activity yet', 'Supporter events from your channels appear here.')
 }
+function destinationLabel() {
+  return (!preview && !destinations().length
+    ? icon('Cable') + 'Connect to send'
+    : 'Send to ' + (targets.map((id) => logo(channel(id)?.platform)).join('') || 'Select')
+  ) + icon('ChevronDown')
+}
 function composer() {
   const draft = $('#draft')?.value || ''
   $('#compose').innerHTML =
     `<div class="compose">${reply ? '<div class="row"><span class="grow cut muted">Replying to ' + esc(reply.name) + '</span>' + ib('X', 'cancelreply', 'Cancel reply') + '</div>' : ''}
  <textarea id="draft" rows="1" maxlength="500" placeholder="${preview ? 'Send a message…' : 'Type a message…'}" aria-label="Message">${esc(draft)}</textarea>
- <div class="row"><button class="targets" data-a="targets">Send to ${targets.map((id) => logo(channel(id)?.platform)).join('') || 'Select'}${icon('ChevronDown')}</button>
+ <div class="row"><button class="targets" data-a="targets">${destinationLabel()}</button>
  <div class="grow"></div>${ib('Smile', 'emoji', 'Emotes and emoji')}<button class="send primary" title="Send message" aria-label="Send message" data-a="send">${icon('Send')}</button></div></div>`
 }
 function times() {
@@ -656,6 +663,16 @@ function account() {
  ${btn('Plus', 'add', 'Add channel', 'primary')}${preview ? btn('Radio', 'live', 'Leave demo mode') : ''}</div>`,
   )
 }
+function connectBox() {
+  if (!live.browserSending || preview) return account()
+  const list = live.channels.filter(supportsChat)
+  dialog('Connect to send', `<div class="stack">
+    <p>Sign in directly on the platform in a separate Chrome or Edge window. No developer keys or extension needed.</p>
+    ${list.length ? list.map((c) => senderPanel(c, true)).join('') : '<p>Add a Twitch, YouTube or Kick channel to start sending.</p>' + btn('Plus', 'add', 'Add channel', 'primary')}
+    <small>Experimental · This browser can remember your sign-in on this PC. Disconnect closes the chat window. Sign out on the site to forget the account.</small>
+    <div class="row">${btn('Settings', 'account', 'Manage channels', 'grow')}${btn('Check', 'close', 'Done', 'primary grow')}</div>
+  </div>`, 'senders')
+}
 function readerPanel(c) {
   const message = c.bridge
     ? 'Extension pairing is active. Choose Use built-in reader to switch back.'
@@ -692,7 +709,8 @@ function manage(id) {
        ? `<div class="stack">${
            p === 'Rumble'
              ? ''
-             : `<details open><summary>Sign in with ${p}</summary><form id="oauthForm" data-id="${id}"><p>Register a web app in the <a target="_blank" rel="noreferrer" href="${{ Twitch: 'https://dev.twitch.tv/console/apps', YouTube: 'https://console.cloud.google.com/apis/credentials', Kick: 'https://kick.com/settings/developer' }[p]}">${p} developer console</a>. ${p === 'YouTube' ? 'Enable YouTube Data API v3. ' : ''}Use this redirect URL.</p><input readonly value="http://localhost:${location.port}/oauth">
+             : `${live.browserSending ? senderPanel(c) : '<small>Browser sending requires the latest StreamSuite server and Chrome or Edge on Windows.</small>'}
+ <details><summary>Advanced · Connect with ${p} API</summary><form id="oauthForm" data-id="${id}"><p>For moderation, stream edits and supported polls, register a web app in the <a target="_blank" rel="noreferrer" href="${{ Twitch: 'https://dev.twitch.tv/console/apps', YouTube: 'https://console.cloud.google.com/apis/credentials', Kick: 'https://kick.com/settings/developer' }[p]}">${p} developer console</a>. ${p === 'YouTube' ? 'Enable YouTube Data API v3. ' : ''}Use this redirect URL.</p><input readonly value="http://localhost:${location.port}/oauth">
  <input name="client" placeholder="Client ID" required autocomplete="off"><input name="secret" type="password" placeholder="Client secret" required autocomplete="off">
  <p>Account credentials are held in memory for this session.</p><button class="btn primary">Prepare sign-in</button></form></details>`
          }
@@ -929,7 +947,7 @@ function authNeeded() {
   return empty(
     'Cable',
     'Connect an account',
-    'Choose a channel and connect an account with the required permissions.',
+    'Open Manage channels and choose Advanced API access for this action. Browser sign-in only sends chat.',
     btn('Settings', 'account', 'Manage channels'),
   )
 }
@@ -1056,14 +1074,14 @@ function confirmAction(t, p, a) {
   )
 }
 function resultsText(rows) {
-  return rows.map((r) => r.name + ' · ' + (r.error || 'Success')).join('\n')
+  return rows.map((r) => r.name + ' · ' + (r.error || (r.value === 'Submitted in browser' ? r.value : 'Success'))).join('\n')
 }
 async function send() {
   const field = $('#draft'),
     text = field.value.trim()
   if (!text) return field.focus()
   if (!targets.length)
-    return eligible().length ? targetBox($('.targets')) : dialog('Send destinations', authNeeded())
+    return targetBox($('.targets'))
   if (field.disabled) return
   field.disabled = true
   try {
@@ -1178,11 +1196,12 @@ function emoji(a) {
   )
 }
 function targetBox(a) {
-  const list = eligible()
+  const list = destinations()
+  if (!list.length && !preview) return connectBox()
   popup(
     a,
     list.length
-      ? chooseIds(list, targets) + '<hr>' + row('Settings', 'account', 'Manage accounts')
+      ? chooseIds(list, targets) + '<hr>' + row('Settings', 'connectBox', 'Manage connections')
       : row('Cable', 'account', 'Connect an account'),
   )
 }
@@ -1213,6 +1232,12 @@ async function click(a) {
     demo: () => mode(true),
     add: switchDialog,
     account,
+    connectBox,
+    openSender: () => api('openSender', { id }),
+    confirmSender: () => api('confirmSender', { id }),
+    disconnectSender: () => api('disconnectSender', { id }),
+    showSender: () => api('showSender', { id }),
+    signInSender: () => api('signInSender', { id }),
     settings,
     counter: switchToCounter,
     spot: () => spot.open(id),
@@ -1296,7 +1321,7 @@ async function click(a) {
     reply: () => {
       close()
       reply = m
-      targets = eligible()
+      targets = destinations()
         .filter((c) => c.id === m.c)
         .map((x) => x.id)
       composer()
@@ -1710,7 +1735,14 @@ source.onmessage = (e) => {
   }
   if (type === 'channels') {
     const authorized = p.filter((c) => c.account && !live.channels.find((d) => d.id === c.id)?.account)
+    const ready = p.filter((c) => c.sender === 'Ready' && live.channels.find((d) => d.id === c.id)?.sender !== 'Ready')
     live.channels = p
+    if (modal.open) for (const el of modal.querySelectorAll('.sender-panel')) {
+      const c = p.find((d) => d.id === el.dataset.channel)
+      if (!c) el.remove()
+      else if (el.dataset.status !== (c.sender || '') || el.dataset.account !== (c.account || ''))
+        el.outerHTML = senderPanel(c, detailPage === 'senders')
+    }
     const panel = modal.open && $('#readerPanel')
     if (panel) {
       const reader = p.find((c) => c.id === panel.dataset.id)
@@ -1726,11 +1758,14 @@ source.onmessage = (e) => {
     if (authorized.length && $('#draft') && !$('#draft').value) defaultTargets()
     if (preview || overlay) return
     if (!current() && !['all', 'mentions', 'saved'].includes(view)) view = 'all'
-    targets = targets.filter((id) => eligible().some((c) => c.id === id))
+    targets = targets.filter((id) => destinations().some((c) => c.id === id))
+    if (!targets.length && ready.length && !$('#draft')?.value) {
+      targets = ready.filter((c) => !current() || view === c.id).map((c) => c.id)
+    }
     left()
     bar()
     if (!search) extras()
-    if (!$('#draft')?.matches(':focus')) composer()
+    if ($('.targets')) $('.targets').innerHTML = destinationLabel()
     return
   }
   if (type === 'poll') {

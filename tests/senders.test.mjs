@@ -1,0 +1,148 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { runInNewContext } from 'node:vm'
+import { chatURL, matches, submit } from '../senders/chat.mjs'
+import { chatWindows } from '../senders/index.mjs'
+import { canSend, senderPanel } from '../public/senders.js'
+
+const channels = [
+  { platform: 'Twitch', name: 'test1' },
+  { platform: 'YouTube', name: 'test2', liveId: 'abcde012345' },
+  { platform: 'Kick', name: 'test3' },
+]
+
+test('Sending requires a supported channel, exact destination and current video', () => {
+  const [tw, yt, k] = channels
+  assert.equal(chatURL(tw), 'https://www.twitch.tv/popout/test1/chat')
+  assert.equal(chatURL(k), 'https://kick.com/popout/test3/chat')
+  assert.equal(matches('https://kick.com/popout/Test3/chat/', chatURL(k)), true)
+  assert.equal(matches('https://kick.com/popout/other/chat', chatURL(k)), false)
+  assert.equal(matches('https://kick.com.example.org/popout/test3/chat', chatURL(k)), false)
+  assert.equal(matches('https://www.youtube.com/live_chat?v=abcde012345', chatURL(yt)), true)
+  assert.equal(matches(chatURL(yt) + '&v=another', chatURL(yt)), false)
+  assert.throws(() => chatURL({ platform: 'YouTube' }), /Waiting/)
+  assert.throws(() => chatURL({ platform: 'Rumble' }), /unavailable/)
+  assert.equal(canSend({ ...k, sender: 'Sign in' }), false)
+  assert.equal(canSend({ ...k, sender: 'Ready' }), true)
+  assert.equal(canSend({ ...k, account: 'me' }), true)
+  assert.match(senderPanel({ ...tw, sender: 'Sign in', name: '<test>' }), /&lt;test&gt;/)
+})
+
+function simulated(c) {
+  const location = { href: chatURL(c) }
+  let clicks = 0
+  const editor = {
+    innerText: '',
+    isContentEditable: true,
+    getClientRects: () => [{}],
+    getAttribute: () => null,
+    focus() {},
+    querySelector: () => null,
+    dispatchEvent: () => true,
+  }
+  const button = {
+    innerText: 'Chat',
+    closest: () => null,
+    click() {
+      clicks++
+      editor.innerText = ''
+    },
+  }
+  const document = {
+    activeElement: editor,
+    querySelectorAll: (selector) => (selector.includes('contenteditable') ? [editor] : [button]),
+    execCommand: (_, __, text) => {
+      editor.innerText = text
+    },
+  }
+  const page = {
+    inspect: (allowed, script) =>
+      allowed(location.href)
+        ? runInNewContext(script, {
+            location,
+            URL,
+            document,
+            DataTransfer: class {
+              setData() {}
+            },
+            ClipboardEvent: class {},
+          })
+        : 'Return to chat',
+  }
+  return { page, editor, button, location, clicks: () => clicks }
+}
+
+for (const c of channels)
+  test(c.platform + ' submits plain text exactly once and protects existing drafts', async () => {
+    const { page, editor, clicks } = simulated(c)
+    const url = chatURL(c)
+    editor.innerText = 'unfinished'
+    await assert.rejects(submit(page, c, url, 'hello'), /existing draft/)
+    assert.equal(editor.innerText, 'unfinished')
+    editor.innerText = ''
+    await assert.rejects(submit(page, c, url, '/ban test'), /commands/)
+    assert.equal(clicks(), 0)
+    assert.equal(await submit(page, c, url, 'hello "chat" 🥑'), 'Submitted in browser')
+    assert.equal(clicks(), 1)
+  })
+
+test('A changed destination or disabled submit button never posts', async () => {
+  const c = channels[2],
+    url = chatURL(c)
+  const { page, location, clicks } = simulated(c)
+  const first = submit(page, c, url, 'test')
+  location.href = 'https://kick.com/popout/other/chat'
+  await assert.rejects(first, /Could not submit/)
+  const other = simulated(c)
+  other.button.disabled = true
+  await assert.rejects(submit(other.page, c, url, 'test'), /Could not submit/)
+  assert.equal(clicks() + other.clicks(), 0)
+  await assert.rejects(
+    submit(other.page, channels[1], chatURL({ ...channels[1], liveId: 'abcde012346' }), 'test'),
+    /changed/,
+  )
+})
+
+test('Only explicit sign-in confirmation enables a window, and disconnect leaves the reader alone', async (t) => {
+  const c = channels[0]
+  const { page } = simulated(c)
+  let stopped = false,
+    opened
+  const root = process.env.LOCALAPPDATA
+  process.env.LOCALAPPDATA ||= 'test'
+  t.after(() => {
+    if (root === undefined) delete process.env.LOCALAPPDATA
+  })
+  const sender = chatWindows(
+    () => {},
+    'test',
+    () => ({
+      open: async (url) => {
+        opened = url
+        return {
+          ...page,
+          show: async () => {},
+          navigate: async (u) => {
+            opened = u
+          },
+          check: async () => true,
+          close: () => {
+            stopped = true
+          },
+        }
+      },
+    }),
+  )
+  await sender.connect(c)
+  t.after(() => sender.disconnect(c))
+  assert.equal(opened, 'https://www.twitch.tv/')
+  assert.equal(sender.status(c), 'Sign in')
+  await assert.rejects(sender.send(c, 'test'), /Finish connecting/)
+  await sender.navigate(c, false)
+  assert.equal(opened, chatURL(c))
+  assert.equal(sender.status(c), 'Checking chat')
+  sender.disconnect(c)
+  assert.equal(stopped, true)
+  assert.equal(sender.status(c), undefined)
+  assert.equal(c.auth, undefined)
+})

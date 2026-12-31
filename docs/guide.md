@@ -31,9 +31,22 @@ Channel names and local history survive a restart. Public readers retry automati
 
 ## Account access
 
-Sending, deleting, timing out, banning, editing stream metadata and creating platform polls require an authorized account with the corresponding permissions. StreamSuite does not provide shared developer keys. Use your own provider app or a valid user access token. Never paste an account password, browser cookie or stream key.
+### Send chat without developer keys
 
-- Open the channel, select **Manage**, and choose **Sign in**. Register a web application at [Twitch](https://dev.twitch.tv/console/apps), [Google](https://console.cloud.google.com/apis/credentials) or [Kick](https://kick.com/settings/developer).
+1. Add a Twitch, YouTube or Kick channel. Below the message box, click **Connect to send**. If you already have a destination, choose **Send to → Manage connections**.
+2. Choose **Connect with** for the platform. StreamSuite opens a separate, muted Chrome or Edge window on Windows. Sign in on the platform and check which account is active. Never paste a password, cookie or stream key into StreamSuite.
+3. Back in StreamSuite, choose **I’m signed in · Open chat**. YouTube needs an active broadcast or a watch URL. If needed, use **Show window** to accept chat rules or **Account** to change the sign-in. Choose **Reopen chat** after resolving an issue.
+4. When the message box is detected, select **Done**. Keep the browser window open or minimized. In **Send to**, check the destinations before pressing Enter. Replies use an @mention. Browser sending supports plain text only. Use the platform itself for commands.
+
+**Chat ready** means the chat editor was detected. It cannot verify who is signed in or whether you have permission to post. **Submitted in browser** means the site's chat box cleared. Check the platform before retrying an uncertain delivery. Sign-in restrictions, chat modes or layout changes can prevent sending. Browser sending is experimental and leaves the public reader running.
+
+The dedicated browser profile lives under `%LOCALAPPDATA%\StreamSuite\ChatBrowser`. It can remember site sign-ins between sessions. Channels on the same platform share a sign-in. Disconnecting closes that channel’s window. Sign out on the site to end the session. Reconnect after restarting StreamSuite or changing broadcasts.
+
+### Advanced API access
+
+Use this option for moderation, editing stream details, polls and API-based sending. StreamSuite does not provide shared developer keys. Use your own provider app or a valid user access token.
+
+- Open the channel, select **Manage**, and expand **Advanced**. Register a web application at [Twitch](https://dev.twitch.tv/console/apps), [Google](https://console.cloud.google.com/apis/credentials) or [Kick](https://kick.com/settings/developer).
 - Set the exact callback URL to `http://localhost:4788/oauth`. For Google, enable YouTube Data API v3 and add your account as a test user if the OAuth app is in testing.
 - Supply the client ID and client secret locally, choose **Prepare sign-in**, then continue to the provider. Review the requested permissions there. Return to the dashboard after approval. The app tries to renew the token in memory when the provider issues a refresh token. Disconnect in Manage to forget credentials locally. Revoke access at the provider to revoke the grant.
 - Alternatively, expand **Use an existing access token**. The required scopes appear there. Manually supplied tokens expire and must be replaced.
