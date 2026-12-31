@@ -940,6 +940,9 @@ label.tick {
 dialog .btn {
   height: 40px;
 }
+#resumeFirefox:empty {
+  display: none;
+}
 .sender-panel {
   background: var(--side);
 }

@@ -3,7 +3,51 @@ import assert from 'node:assert/strict'
 import { runInNewContext } from 'node:vm'
 import { chatURL, matches, submit } from '../senders/chat.mjs'
 import { chatWindows } from '../senders/index.mjs'
-import { canSend, senderPanel, browserPicker } from '../public/senders.js'
+import { canSend, senderPanel, browserPicker, firefoxShortcuts } from '../public/senders.js'
+
+test('Firefox remembers confirmed channels only and reconnects without sending a message', async () => {
+  const values = new Map()
+  const storage = {
+    getItem: (key) => values.get(key),
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  }
+  const calls = []
+  const request = async (op, args) => calls.push([op, args])
+  const c = { id: 'channel1', platform: 'Kick' }
+  const login = { ...c, sender: 'Sign in', senderBrowser: 'Firefox' }
+  const first = firefoxShortcuts(storage, request)
+  await first.open(c, 'Firefox')
+  assert.equal(calls.length, 1)
+  assert.equal(first.saved(c.id), false)
+  await first.confirm({ ...login, senderBrowser: 'Chrome' })
+  assert.equal(first.saved(c.id), false)
+  await first.confirm(login)
+  assert.deepEqual([...values.values()], ['1'])
+  const next = firefoxShortcuts(storage, request)
+  assert.deepEqual(next.available([c, login, { ...c, account: 'me' }, { ...c, id: 'other' }]), [c])
+  assert.match(senderPanel(c, true, next.saved(c.id)), /Reconnect Kick/)
+  calls.length = 0
+  await Promise.all([next.open(c, 'Firefox'), next.open(c, 'Firefox')])
+  assert.deepEqual(calls, [
+    ['openSender', { id: c.id, browser: 'Firefox' }],
+    ['confirmSender', { id: c.id }],
+  ])
+  calls.length = 0
+  await next.open(c, 'Edge')
+  await next.open(c, 'Firefox', true)
+  assert.deepEqual(
+    calls.map(([op]) => op),
+    ['openSender', 'openSender'],
+  )
+  next.forget(c.id)
+  assert.equal(values.size, 0)
+  const failed = firefoxShortcuts(storage, async () => {
+    throw Error('Offline')
+  })
+  await assert.rejects(failed.confirm(login), /Offline/)
+  assert.equal(values.size, 0)
+})
 
 const channels = [
   { platform: 'Twitch', name: 'test1' },

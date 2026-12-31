@@ -23,7 +23,7 @@ import { demo } from './demo.js'
 import { spotlightTools } from './spotlight-tools.js'
 import { notesTools } from './notes.js'
 import { viewerStrip } from './audience.js'
-import { supportsChat, canSend, senderPanel, browserPicker } from './senders.js'
+import { supportsChat, canSend, senderPanel, browserPicker, firefoxShortcuts } from './senders.js'
 import { enableAudio, isNatural, stopNatural, stopSpeech } from './natural.js'
 import { populateVoices, readText, speechRate, volumePercent } from './speech.js'
 const path = location.pathname,
@@ -663,13 +663,40 @@ function account() {
  ${btn('Plus', 'add', 'Add channel', 'primary')}${preview ? btn('Radio', 'live', 'Leave demo mode') : ''}</div>`,
   )
 }
+const firefox = firefoxShortcuts(localStorage, api)
+const liveChannel = (id) => live.channels.find(c => c.id === id)
+function signInBrowser() {
+  return $('#senderBrowser')?.value ?? (live.senderBrowsers?.includes(localStorage.senderBrowser)
+    ? localStorage.senderBrowser : live.preferredBrowser)
+}
+function connectionPanel(c, compact) {
+  return senderPanel(c, compact, signInBrowser() === 'Firefox' && firefox.saved(c.id))
+}
+function reconnectButton() {
+  const n = firefox.available(live.channels).length
+  return signInBrowser() === 'Firefox' && n > 1
+    ? btn('RefreshCw', 'resumeFirefox', 'Reconnect ' + n + ' Firefox chats', 'primary') : ''
+}
+async function resumeFirefox() {
+  if (signInBrowser() !== 'Firefox') return
+  const errors = []
+  for (const c of firefox.available(live.channels)) {
+    try {
+      await firefox.open(liveChannel(c.id), 'Firefox')
+    } catch (e) {
+      errors.push(c.platform + ' · ' + e.message)
+    }
+  }
+  if (errors.length) toast(errors.join('\n'))
+}
 function connectBox() {
   if (!live.browserSending || preview) return account()
   const list = live.channels.filter(supportsChat)
   dialog('Connect to send', `<div class="stack">
     ${browserPicker(live, localStorage.senderBrowser)}
-    <p>Sign in on the platform in a separate browser profile. No developer keys or extension needed.</p>
-    ${list.length ? list.map((c) => senderPanel(c, true)).join('') : '<p>Add a Twitch, YouTube or Kick channel to start sending.</p>' + btn('Plus', 'add', 'Add channel', 'primary')}
+    <p>Use the separate browser window to sign in. Firefox can reopen confirmed chats with one click.</p>
+    <div id="resumeFirefox" class="stack">${reconnectButton()}</div>
+    ${list.length ? list.map((c) => connectionPanel(c, true)).join('') : '<p>Add a Twitch, YouTube or Kick channel to start sending.</p>' + btn('Plus', 'add', 'Add channel', 'primary')}
     <small>Experimental · This browser can remember your sign-in on this PC. Disconnect closes the chat window. Sign out on the site to forget the account.</small>
     <div class="row">${btn('Settings', 'account', 'Manage channels', 'grow')}${btn('Check', 'close', 'Done', 'primary grow')}</div>
   </div>`, 'senders')
@@ -710,7 +737,7 @@ function manage(id) {
        ? `<div class="stack">${
            p === 'Rumble'
              ? ''
-             : `${live.browserSending ? browserPicker(live, localStorage.senderBrowser) + senderPanel(c) : '<small>Browser sending requires the latest StreamSuite server and Firefox, Chrome or Edge on Windows.</small>'}
+             : `${live.browserSending ? browserPicker(live, localStorage.senderBrowser) + connectionPanel(c, false) : '<small>Browser sending requires the latest StreamSuite server and Firefox, Chrome or Edge on Windows.</small>'}
  <details><summary>Advanced · Connect with ${p} API</summary><form id="oauthForm" data-id="${id}"><p>For moderation, stream edits and supported polls, register a web app in the <a target="_blank" rel="noreferrer" href="${{ Twitch: 'https://dev.twitch.tv/console/apps', YouTube: 'https://console.cloud.google.com/apis/credentials', Kick: 'https://kick.com/settings/developer' }[p]}">${p} developer console</a>. ${p === 'YouTube' ? 'Enable YouTube Data API v3. ' : ''}Use this redirect URL.</p><input readonly value="http://localhost:${location.port}/oauth">
  <input name="client" placeholder="Client ID" required autocomplete="off"><input name="secret" type="password" placeholder="Client secret" required autocomplete="off">
  <p>Account credentials are held in memory for this session.</p><button class="btn primary">Prepare sign-in</button></form></details>`
@@ -1234,15 +1261,21 @@ async function click(a) {
     add: switchDialog,
     account,
     connectBox,
+    resumeFirefox,
     openSender: () => {
-      const browser = $('#senderBrowser')?.value
+      const browser = signInBrowser()
       if (browser === '') return toast('Select a sign-in browser first.')
-      return api('openSender', { id, browser })
+      return firefox.open(liveChannel(id), browser)
     },
-    confirmSender: () => api('confirmSender', { id }),
+    reviewSender: () => firefox.open(liveChannel(id), 'Firefox', true),
+    confirmSender: () => firefox.confirm(liveChannel(id)),
+    signInSender: async () => {
+      const c = liveChannel(id)
+      await api('signInSender', { id })
+      if (c?.senderBrowser === 'Firefox') firefox.forget(id)
+    },
     disconnectSender: () => api('disconnectSender', { id }),
     showSender: () => api('showSender', { id }),
-    signInSender: () => api('signInSender', { id }),
     settings,
     counter: switchToCounter,
     spot: () => spot.open(id),
@@ -1421,6 +1454,7 @@ async function click(a) {
       ),
     forget: async () => {
       await api('remove', { id })
+      firefox.forget(id)
       close()
       if (!preview) select('all')
     },
@@ -1623,7 +1657,14 @@ document.addEventListener('click', (e) => {
   if (a && !overlay) click(a).catch(fail)
 })
 document.addEventListener('change', (e) => {
-  if (e.target.id === 'senderBrowser') localStorage.senderBrowser = e.target.value
+  if (e.target.id === 'senderBrowser') {
+    localStorage.senderBrowser = e.target.value
+    if ($('#resumeFirefox')) $('#resumeFirefox').innerHTML = reconnectButton()
+    for (const panel of modal.querySelectorAll('.sender-panel')) {
+      const c = liveChannel(panel.dataset.channel)
+      if (c) panel.outerHTML = connectionPanel(c, detailPage === 'senders')
+    }
+  }
   if (e.target.id === 'platform') hint()
   if (menu.contains(e.target) && e.target.name === 'dest') {
     targets = picked(menu)
@@ -1743,11 +1784,12 @@ source.onmessage = (e) => {
     const authorized = p.filter((c) => c.account && !live.channels.find((d) => d.id === c.id)?.account)
     const ready = p.filter((c) => c.sender === 'Ready' && live.channels.find((d) => d.id === c.id)?.sender !== 'Ready')
     live.channels = p
+    if (modal.open && $('#resumeFirefox')) $('#resumeFirefox').innerHTML = reconnectButton()
     if (modal.open) for (const el of modal.querySelectorAll('.sender-panel')) {
       const c = p.find((d) => d.id === el.dataset.channel)
       if (!c) el.remove()
       else if (el.dataset.status !== (c.sender || '') || el.dataset.account !== (c.account || ''))
-        el.outerHTML = senderPanel(c, detailPage === 'senders')
+        el.outerHTML = connectionPanel(c, detailPage === 'senders')
     }
     const panel = modal.open && $('#readerPanel')
     if (panel) {
