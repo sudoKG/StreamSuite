@@ -16,12 +16,17 @@ export function chatWindows(
     return names[0]
   }
   const windows = new Map()
+  const waiting = new Set()
+  const attempted = new WeakSet()
+  const failures = new WeakMap()
   function report(w, status) {
     if (windows.get(w.c) !== w || w.status === status) return
     w.status = status
     refresh()
   }
   function disconnect(c) {
+    waiting.delete(c)
+    failures.delete(c)
     const w = windows.get(c)
     if (!w) return
     windows.delete(c)
@@ -56,7 +61,7 @@ export function chatWindows(
       w.checking = false
     }
   }
-  async function connect(c, name = names[0]) {
+  async function connect(c, name = names[0], resume = false) {
     const exe = paths.get(name)
     if (!exe) throw Error('Browser unavailable. Choose an installed sign-in browser.')
     if (!sites.has(c.platform) || c.auth) throw Error('Choose an available browser chat channel.')
@@ -64,7 +69,10 @@ export function chatWindows(
       if (windows.get(c).browser !== name) throw Error('Disconnect the existing chat window first.')
       return show(c)
     }
-    const w = { c, browser: name }
+    const url = resume ? chatURL(c) : null
+    const w = { c, browser: name, url }
+    waiting.delete(c)
+    failures.delete(c)
     windows.set(c, w)
     report(w, 'Opening')
     try {
@@ -77,16 +85,35 @@ export function chatWindows(
         )
         browsers.set(name, owner)
       }
-      w.page = await browsers.get(name).open(sites.get(c.platform))
+      w.page = await browsers.get(name).open(url || sites.get(c.platform))
       if (windows.get(c) !== w) return w.page.close()
-      await w.page.show()
+      if (!resume) await w.page.show()
       if (windows.get(c) !== w) return
-      report(w, 'Sign in')
+      report(w, resume ? 'Checking chat' : 'Sign in')
       w.timer = setInterval(() => poll(w), 2500)
       w.timer.unref()
     } catch (error) {
       if (windows.get(c) === w) disconnect(c)
       throw error
+    }
+  }
+  // Each server run gets a single attempt per saved channel. YouTube handles
+  // resolve asynchronously, sometimes well after the dashboard has loaded.
+  async function restore(c) {
+    if (!c.startupBrowser || !sites.has(c.platform) || c.auth || windows.has(c) || attempted.has(c))
+      return
+    if (c.platform === 'YouTube' && !c.video && !c.liveId) {
+      waiting.add(c)
+      return
+    }
+    waiting.delete(c)
+    attempted.add(c)
+    try {
+      await connect(c, c.startupBrowser, true)
+    } catch {
+      if (!c.startupBrowser || c.auth || windows.has(c)) return
+      failures.set(c, 'Could not reopen chat. Check the browser and reconnect.')
+      refresh()
     }
   }
   function active(c) {
@@ -123,8 +150,15 @@ export function chatWindows(
   return {
     names,
     preferred,
-    browser: (c) => windows.get(c)?.browser,
-    status: (c) => windows.get(c)?.status,
+    browser: (c) => windows.get(c)?.browser ?? (waiting.has(c) ? c.startupBrowser : undefined),
+    status: (c) =>
+      windows.get(c)?.status ?? (waiting.has(c) ? 'Waiting for YouTube LIVE' : undefined),
+    error: (c) => failures.get(c),
+    restore,
+    streamFound: (c) => {
+      if (waiting.has(c) && c.liveId) return restore(c)
+    },
+    cancelWaiting: () => waiting.clear(),
     connect,
     show,
     navigate,

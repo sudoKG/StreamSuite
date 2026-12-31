@@ -52,7 +52,7 @@ StreamSuite handles chat and browser overlays. Keep your encoder and any service
 
 **TikTok and X work without an extension.** StreamSuite opens the live page in a muted Windows reader. If a platform needs sign-in, select **Manage → Open reader window**. The first connection downloads about 10 MB of Microsoft WebView2 support files. See [reader setup and limitations](docs/guide.md#tiktok-and-x).
 
-**Send chat without developer keys.** Choose **Connect to send** below the message box for Twitch, Kick or YouTube. Check the **Sign-in browser** selection, then sign in on the platform in a separate Firefox, Chrome or Edge window. Confirm in StreamSuite and keep that window open or minimized. This experimental Windows feature needs no extension. Sites may restrict sign-in or change their chat controls. [Account setup](docs/guide.md#account-access) also covers API access for moderation, stream edits and polls. See [platform limits](docs/guide.md#channel-support).
+**Send chat without developer keys.** Choose **Connect to send** below the message box for Twitch, Kick or YouTube. Check the **Sign-in browser** selection, then sign in on the platform in a separate Firefox, Chrome or Edge window. Confirm in StreamSuite and keep that window open or minimized. StreamSuite reopens confirmed chats at startup by default and waits for YouTube channels to go live. This experimental Windows feature needs no extension. Sites may restrict sign-in or change their chat controls. [Account setup](docs/guide.md#account-access) also covers API access for moderation, stream edits and polls. See [platform limits](docs/guide.md#channel-support).
 
 ## OBS setup
 

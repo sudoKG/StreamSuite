@@ -27,7 +27,14 @@ export function firefoxShortcuts(storage, request) {
   }
   const available = (channels) =>
     channels.filter((c) => supportsChat(c) && !c.account && !c.sender && saved(c.id))
-  return { open, confirm, saved, forget, available }
+  async function importSaved(live) {
+    if (!live.startupSending || !live.senderBrowsers?.includes('Firefox')) return
+    const ids = available(live.channels)
+      .filter((c) => c.startupBrowser === undefined)
+      .map((c) => c.id)
+    if (ids.length) await request('importFirefoxChats', { ids })
+  }
+  return { open, confirm, saved, forget, available, importSaved }
 }
 
 export function browserPicker({ senderBrowsers, preferredBrowser }, choice) {
@@ -64,6 +71,10 @@ export function senderPanel(c, compact = false, reconnect = false) {
         body = `<p>Sign in directly on ${platform} in a separate browser window. No client ID or extension needed.</p>`
       body += button('openSender', 'Connect with ' + platform, 'ExternalLink', 'primary')
     }
+  } else if (sender === 'Waiting for YouTube LIVE') {
+    body =
+      '<p>Chat will reopen when the live broadcast starts.</p>' +
+      button('disconnectSender', 'Disconnect', 'X')
   } else if (sender !== 'Opening') {
     const detail = login
       ? `Sign in on ${platform} and check which account is active. Come back here to open chat for ${esc(c.name)}.`
@@ -82,8 +93,9 @@ export function senderPanel(c, compact = false, reconnect = false) {
         ${button('disconnectSender', 'Disconnect', 'X')}
       </div>`
   }
-  return `<section class="sender-panel panel stack" data-channel="${esc(id)}" data-status="${esc(sender)}" data-account="${esc(c.account)}" aria-live="polite">
+  return `<section class="sender-panel panel stack" data-channel="${esc(id)}" data-status="${esc(sender)}" data-account="${esc(c.account)}" data-error="${esc(c.senderError)}" aria-live="polite">
     <div class="row">${title}${status ? `<small class="row">${ready ? icon('Check') : ''}${esc(status)}</small>` : ''}</div>
+    ${c.senderError ? `<small class="danger">${esc(c.senderError)}</small>` : ''}
     ${body}
   </section>`
 }

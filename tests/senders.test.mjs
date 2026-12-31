@@ -240,3 +240,70 @@ test('Browser choice follows the dashboard, stays local and never silently subst
     if (root === undefined) delete process.env.LOCALAPPDATA
   }
 })
+
+test('Only previously confirmed, unmigrated Firefox channels are imported', async () => {
+  const requests = []
+  const shortcuts = firefoxShortcuts(
+    { getItem: (key) => (key.endsWith('.new') ? null : '1') },
+    (op, data) => requests.push({ op, ...data }),
+  )
+  const live = {
+    startupSending: true,
+    senderBrowsers: ['Firefox'],
+    channels: [
+      { id: 'saved', platform: 'Kick' },
+      { id: 'disabled', platform: 'Kick', startupBrowser: null },
+      { id: 'other', platform: 'YouTube', startupBrowser: 'Edge' },
+      { id: 'active', platform: 'Twitch', sender: 'Ready' },
+      { id: 'new', platform: 'Twitch' },
+      { id: 'read-only', platform: 'Rumble' },
+    ],
+  }
+  await shortcuts.importSaved({ ...live, startupSending: false })
+  await shortcuts.importSaved({ ...live, senderBrowsers: ['Chrome'] })
+  await shortcuts.importSaved(live)
+  assert.deepEqual(requests, [{ op: 'importFirefoxChats', ids: ['saved'] }])
+})
+
+test('Startup opens each saved chat once and waits for a live YouTube ID', async (t) => {
+  const opened = []
+  const root = process.env.LOCALAPPDATA
+  process.env.LOCALAPPDATA ||= 'test'
+  const sender = chatWindows(() => {}, new Map([['Firefox', 'test']]), {
+    Firefox: () => ({
+      async open(url) {
+        opened.push(url)
+        return { close() {}, check: async () => true, inspect: async () => 'Ready' }
+      },
+    }),
+  })
+  const [tw, yt, k] = channels.map((c) => ({ ...c, startupBrowser: 'Firefox' }))
+  delete yt.liveId
+  t.after(() => {
+    for (const c of [tw, yt, k]) sender.disconnect(c)
+    if (root === undefined) delete process.env.LOCALAPPDATA
+  })
+  await Promise.all(
+    [tw, tw, yt, k, channels[0], { ...k, auth: {} }, { ...k, platform: 'Rumble' }].map(
+      sender.restore,
+    ),
+  )
+  assert.deepEqual(opened, [chatURL(tw), chatURL(k)])
+  assert.equal(sender.status(yt), 'Waiting for YouTube LIVE')
+  yt.liveId = 'abcdefghijk'
+  await Promise.all([sender.streamFound(yt), sender.streamFound(yt)])
+  assert.deepEqual(opened, [chatURL(tw), chatURL(k), chatURL(yt)])
+  sender.disconnect(tw)
+  await sender.restore(tw)
+  assert.equal(sender.status(tw), undefined)
+  const canceled = { ...yt, liveId: undefined }
+  await sender.restore(canceled)
+  sender.cancelWaiting()
+  canceled.liveId = yt.liveId
+  await sender.streamFound(canceled)
+  assert.equal(sender.status(canceled), undefined)
+  const missing = { ...k, startupBrowser: 'Edge' }
+  await sender.restore(missing)
+  assert.match(sender.error(missing), /reopen/)
+  assert.equal(opened.length, 3)
+})

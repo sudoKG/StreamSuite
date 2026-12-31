@@ -46,13 +46,14 @@ const find = (id) => {
 const persist = () =>
   put(
     'channels',
-    channels.map(({ platform, name, id, bridge, video, route }) => ({
+    channels.map(({ platform, name, id, bridge, video, route, startupBrowser }) => ({
       platform,
       name,
       id,
       bridge,
       video,
       route,
+      startupBrowser,
     })),
   )
 const counter = new Counter(
@@ -68,6 +69,7 @@ const safe = () =>
       account: auth?.login,
       sender: senders.status(channel),
       senderBrowser: senders.browser(channel),
+      senderError: senders.error(channel),
     }
   })
 function broadcast(type, payload) {
@@ -165,6 +167,7 @@ function start(c) {
   c.stop = connect(c, {
     status(status, note = '') {
       Object.assign(c, { status, note })
+      senders.streamFound(c)
       refresh()
     },
     add: (m) => add(c, m),
@@ -255,8 +258,25 @@ async function command(a, userAgent) {
     const next = { ...persisted, ...values }
     if (Object.keys(values).length) put('prefs', next)
     prefs = next
+    if (values.autoReconnectChats === false) {
+      senders.cancelWaiting()
+      refresh()
+    }
     setSpotlight(selected ?? null)
     broadcast('prefs', prefs)
+    return
+  }
+  if (op === 'importFirefoxChats') {
+    if (!Array.isArray(a.ids) || !senders.names.includes('Firefox')) return
+    // Undefined means a pre-upgrade channel. Null records an explicit opt-out.
+    const imported = channels.filter(c =>
+      a.ids.includes(c.id) && c.startupBrowser === undefined && !c.auth && !senders.status(c)
+      && ['Twitch', 'Kick', 'YouTube'].includes(c.platform))
+    if (!imported.length) return
+    for (const c of imported) c.startupBrowser = 'Firefox'
+    persist()
+    if (prefs.autoReconnectChats !== false) imported.forEach(c => senders.restore(c))
+    refresh()
     return
   }
   if (op === 'add') {
@@ -370,9 +390,15 @@ async function command(a, userAgent) {
   const c = find(id)
   if (op === 'openSender') return senders.connect(c, a.browser ?? senders.preferred(userAgent))
   if (op === 'showSender') return senders.show(c)
-  if (op === 'confirmSender') return senders.navigate(c, false)
-  if (op === 'signInSender') return senders.navigate(c, true)
-  if (op === 'disconnectSender') return senders.disconnect(c)
+  if (op === 'confirmSender' || op === 'signInSender' || op === 'disconnectSender') {
+    const browser = senders.browser(c)
+    if (op === 'disconnectSender') senders.disconnect(c)
+    else await senders.navigate(c, op === 'signInSender')
+    c.startupBrowser = op === 'confirmSender' && senders.browser(c) === browser ? browser : null
+    persist()
+    refresh()
+    return
+  }
   if (op === 'oauth') return begin(c, a.client, a.secret, port)
   if (op === 'remove') {
     if (poll?.ids[id] && !poll.ended) throw Error('End or dismiss the poll first')
@@ -410,6 +436,7 @@ async function command(a, userAgent) {
   }
   if (op === 'auth') {
     const auth = await authorize(c, { token: a.token.trim(), client: a.client?.trim() })
+    c.startupBrowser = null
     senders.disconnect(c)
     revokeLocal(c)
     c.auth = auth
@@ -467,6 +494,7 @@ const server = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8')
     try {
       await finish(new URL(req.url, origin).searchParams, channels, (c) => {
+        c.startupBrowser = null
         senders.disconnect(c)
         persist()
         start(c)
@@ -536,6 +564,7 @@ const server = createServer(async (req, res) => {
         viewerCounts: true,
         builtInReaders: true,
         browserSending: senders.names.length > 0,
+        startupSending: true,
         senderBrowsers: senders.names,
         preferredBrowser: senders.preferred(req.headers['user-agent']),
         naturalVoices: naturalVoices(),
@@ -554,6 +583,9 @@ const server = createServer(async (req, res) => {
       res.write(status.phase === 'idle'
         ? ':ready\n\n'
         : 'data: ' + JSON.stringify({ type: 'voiceInstall', payload: status }) + '\n\n')
+      // A background sender can become ready between /state and subscription.
+      if (channels.some(c => senders.status(c) || senders.error(c)))
+        res.write('data: ' + JSON.stringify({ type: 'channels', payload: safe() }) + '\n\n')
       req.on('close', () => clients.delete(res))
       return
     }
@@ -569,10 +601,11 @@ const server = createServer(async (req, res) => {
 })
 server.listen(port, '127.0.0.1', () => {
   console.log('StreamSuite  ' + origin + '/chat')
-  // Pairing codes expire on restart. Prefer automatic connections on these services.
-  for (const c of channels) if (['Rumble', 'X', 'TikTok'].includes(c.platform)) c.bridge = false
+  // Pairing codes expire on restart. Resume the public reader on every channel.
+  for (const c of channels) c.bridge = false
   persist()
   channels.forEach(start)
+  if (prefs.autoReconnectChats !== false) channels.forEach(c => senders.restore(c))
   if (!temp && port === 4788)
     startCounter(counter).catch((e) => console.error('Viewer counter failed to start', e.message))
 })

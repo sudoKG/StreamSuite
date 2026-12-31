@@ -55,6 +55,7 @@ let prefs = live.prefs,
   backlog = 0,
   reply = null,
   targets = [],
+  manualTargets = false,
   search = false,
   results = null,
   searchSeq = 0,
@@ -121,6 +122,7 @@ const isMention = (m) =>
 const eligible = () => chans().filter((c) => c.account && supportsChat(c))
 const destinations = () => chans().filter(canSend)
 function defaultTargets() {
+  manualTargets = false
   targets = destinations()
     .filter((c) => !current() || view === c.id)
     .map((c) => c.id)
@@ -197,6 +199,7 @@ function resumeChat() {
   if (state.started !== live.started || state.preview !== preview) return
   if (channel(state.view) || ['all', 'mentions', 'saved'].includes(state.view)) view = state.view
   targets = state.targets.filter((id) => destinations().some((c) => c.id === id))
+  manualTargets = true
   reply = state.replyId ? lookup(state.replyId) : null
   paused = state.paused
   body.classList.toggle('focus', state.focus)
@@ -595,6 +598,7 @@ function mode(value) {
     return
   }
   preview = value
+  if (!preview) importSavedChats()
   localStorage.mode = value ? 'demo' : 'live'
   $('#draft').value = ''
   close()
@@ -664,6 +668,10 @@ function account() {
   )
 }
 const firefox = firefoxShortcuts(localStorage, api)
+function importSavedChats() {
+  if (!overlay && !activityOnly && !dock && !preview)
+    firefox.importSaved(live).catch(fail)
+}
 const liveChannel = (id) => live.channels.find(c => c.id === id)
 function signInBrowser() {
   return $('#senderBrowser')?.value ?? (live.senderBrowsers?.includes(localStorage.senderBrowser)
@@ -694,7 +702,8 @@ function connectBox() {
   const list = live.channels.filter(supportsChat)
   dialog('Connect to send', `<div class="stack">
     ${browserPicker(live, localStorage.senderBrowser)}
-    <p>Use the separate browser window to sign in. Firefox can reopen confirmed chats with one click.</p>
+    ${tick('autoReconnectChats', 'Reconnect confirmed chats at startup', prefs.autoReconnectChats !== false)}
+    <p>Sign in once in the separate browser window. Disconnect a channel to stop it from reopening.</p>
     <div id="resumeFirefox" class="stack">${reconnectButton()}</div>
     ${list.length ? list.map((c) => connectionPanel(c, true)).join('') : '<p>Add a Twitch, YouTube or Kick channel to start sending.</p>' + btn('Plus', 'add', 'Add channel', 'primary')}
     <small>Experimental · This browser can remember your sign-in on this PC. Disconnect closes the chat window. Sign out on the site to forget the account.</small>
@@ -1131,6 +1140,7 @@ async function send() {
       toast(resultsText(rows))
       if (rows.some((x) => x.error)) {
         targets = rows.filter((x) => x.error).map((x) => x.id)
+        manualTargets = true
         composer()
         return
       }
@@ -1657,6 +1667,16 @@ document.addEventListener('click', (e) => {
   if (a && !overlay) click(a).catch(fail)
 })
 document.addEventListener('change', (e) => {
+  if (e.target.name === 'autoReconnectChats') {
+    const input = e.target
+    input.disabled = true
+    api('prefs', { values: { autoReconnectChats: input.checked } })
+      .catch((error) => {
+        input.checked = !input.checked
+        fail(error)
+      })
+      .finally(() => { input.disabled = false })
+  }
   if (e.target.id === 'senderBrowser') {
     localStorage.senderBrowser = e.target.value
     if ($('#resumeFirefox')) $('#resumeFirefox').innerHTML = reconnectButton()
@@ -1668,6 +1688,7 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'platform') hint()
   if (menu.contains(e.target) && e.target.name === 'dest') {
     targets = picked(menu)
+    manualTargets = true
     composer()
   }
 })
@@ -1756,6 +1777,7 @@ source.onopen = async () => {
     draw()
     if (!overlay) toast('Connected')
   }
+  importSavedChats()
 }
 source.onmessage = (e) => {
   const { type, payload: p } = JSON.parse(e.data)
@@ -1772,6 +1794,8 @@ source.onmessage = (e) => {
     const spotOnly = regular(prefs) === regular(p)
     if (!overlay && !spotOnly && (p.speechVolume === 0 || p.speechVoice !== prefs.speechVoice)) stopSpeech()
     prefs = live.prefs = p
+    const auto = modal.querySelector('[name=autoReconnectChats]')
+    if (auto) auto.checked = p.autoReconnectChats !== false
     if (spotOnly) {
       if (!overlay && !activityOnly && !preview) spot.sync()
       return
@@ -1788,7 +1812,8 @@ source.onmessage = (e) => {
     if (modal.open) for (const el of modal.querySelectorAll('.sender-panel')) {
       const c = p.find((d) => d.id === el.dataset.channel)
       if (!c) el.remove()
-      else if (el.dataset.status !== (c.sender || '') || el.dataset.account !== (c.account || ''))
+      else if (el.dataset.status !== (c.sender || '') || el.dataset.account !== (c.account || '') ||
+               el.dataset.error !== (c.senderError || ''))
         el.outerHTML = connectionPanel(c, detailPage === 'senders')
     }
     const panel = modal.open && $('#readerPanel')
@@ -1807,9 +1832,8 @@ source.onmessage = (e) => {
     if (preview || overlay) return
     if (!current() && !['all', 'mentions', 'saved'].includes(view)) view = 'all'
     targets = targets.filter((id) => destinations().some((c) => c.id === id))
-    if (!targets.length && ready.length && !$('#draft')?.value) {
-      targets = ready.filter((c) => !current() || view === c.id).map((c) => c.id)
-    }
+    if (!manualTargets && !reply && ready.length && !$('#draft')?.value &&
+        (!targets.length || ready.some(c => c.startupBrowser === c.senderBrowser))) defaultTargets()
     left()
     bar()
     if (!search) extras()
