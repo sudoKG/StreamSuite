@@ -2,6 +2,39 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readText } from '../public/speech.js'
 import { stopSpeech } from '../public/natural.js'
+import { EventEmitter } from 'node:events'
+import { voiceInstaller } from '../voices/installer.mjs'
+
+test('Voice installation shares progress, retries cleanly and skips installed packs', () => {
+  const workers = []
+  const updates = []
+  let voices = []
+  const installer = voiceInstaller(
+    (event) => updates.push(event),
+    () => {
+      const worker = new EventEmitter()
+      workers.push(worker)
+      return worker
+    },
+    () => voices,
+  )
+  assert.equal(installer.current().phase, 'idle')
+  assert.equal(installer.install().phase, 'runtime')
+  workers[0].emit('message', { phase: 'download', percent: 42 })
+  assert.deepEqual(installer.install(), { phase: 'download', percent: 42 })
+  assert.equal(workers.length, 1)
+  workers[0].emit('error', new Error('Download interrupted'))
+  assert.deepEqual(installer.current(), { phase: 'failed', step: 'download' })
+  installer.install()
+  workers[0].emit('close', 1)
+  assert.equal(installer.current().phase, 'runtime')
+  workers[1].emit('message', { phase: 'verify' })
+  voices = ['af_heart']
+  workers[1].emit('close', 0)
+  assert.deepEqual(updates.at(-1), { phase: 'ready', voices })
+  assert.deepEqual(installer.install(), { phase: 'ready', voices })
+  assert.equal(workers.length, 2)
+})
 
 test('Natural playback uses the local endpoint, respects mute, and cancels queued speech', async (t) => {
   const requests = []

@@ -3,6 +3,7 @@ import { begin, finish, revokeLocal } from './oauth.mjs'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
+import { voiceInstaller } from './voices/installer.mjs'
 import { naturalVoices, synthesize } from './voices/service.mjs'
 import { prepareStorage } from './storage.mjs'
 import { randomUUID, randomBytes, createHash } from 'node:crypto'
@@ -67,6 +68,7 @@ function broadcast(type, payload) {
   const data = 'data: ' + JSON.stringify({ type, payload }) + '\n\n'
   for (const res of clients) res.write(data)
 }
+const installer = voiceInstaller((status) => broadcast('voiceInstall', status))
 const refresh = () => broadcast('channels', safe())
 const savePoll = () => {
   put('poll', poll)
@@ -215,6 +217,7 @@ let rates,
   rateTime = 0
 async function command(a) {
   const { op, id } = a
+  if (op === 'installVoices') return installer.install()
   if (op === 'shutdown') {
     setTimeout(() => {
       broadcast('shutdown', null)
@@ -500,6 +503,7 @@ const server = createServer(async (req, res) => {
         channels: safe(),
         viewerCounts: true,
         naturalVoices: naturalVoices(),
+        voiceInstall: installer.current(),
         prefs,
         started,
         poll,
@@ -509,7 +513,11 @@ const server = createServer(async (req, res) => {
     if (path === '/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' })
       clients.add(res)
-      res.write(':ready\n\n')
+      // A download may have started or completed between /state and this connection.
+      const status = installer.current()
+      res.write(status.phase === 'idle'
+        ? ':ready\n\n'
+        : 'data: ' + JSON.stringify({ type: 'voiceInstall', payload: status }) + '\n\n')
       req.on('close', () => clients.delete(res))
       return
     }

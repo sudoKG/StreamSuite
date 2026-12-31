@@ -105,15 +105,17 @@ Use **Test voice** to hear the current choices, then **Save settings** to apply 
 
 #### Optional natural voices
 
-The standard download includes browser speech. For 28 additional US and UK English voices, double-click **Install natural voices.cmd** in the extracted folder. This one-time setup uses npm and downloads the [Kokoro model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) from Hugging Face. Allow about 1 GB of temporary space. The installed pack used 178 MB on Windows x64 and lives in `%LOCALAPPDATA%\StreamSuite\Kokoro-1`, separate from the project.
+Browser voices work immediately. To add 28 offline US and UK English voices, open **TTS settings** using the arrow beside the speaker above chat. This one-time setup uses npm and downloads the [Kokoro model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) from Hugging Face. Allow about 1 GB of temporary space. The installed pack used 178 MB on Windows x64 and lives in `%LOCALAPPDATA%\StreamSuite\Kokoro-1`, separate from the project.
 
-1. Refresh the chat after installation. If you upgraded from an older StreamSuite server, stop and relaunch it between broadcasts first.
-2. Click the down arrow beside the speaker. Under **Voice**, try **Heart** or **Michael** for US English, or **Emma** for UK English.
+1. Click **Install natural voices** below the voice picker. You can close settings and keep chatting during setup. Keep StreamSuite running. If a download fails, choose **Retry installation**.
+2. When the picker shows **28 natural voices installed**, select a voice. Try **Heart** or **Michael** for US English, or **Emma** for UK English.
 3. Choose **Test voice**, then **Save settings**. The speaker toggles automatic reading.
+
+The new voices appear automatically. If you updated from an older server, stop it and relaunch StreamSuite between broadcasts to get the new controls. The standalone **Install natural voices.cmd** installer is also available. Refresh chat after using that installer.
 
 Kokoro runs locally on the CPU without a subscription or API key. The first message can take a few seconds while the model loads. To keep up with live chat, natural speech reads up to 320 characters including the name and keeps one message waiting. The speech process closes after three idle minutes. StreamSuite does not save the audio.
 
-To remove the pack, select **Browser default**, save and stop StreamSuite. Delete only the `Kokoro-1` folder at the path above. To reinstall, run the installer again.
+To remove the pack, select **Browser default**, save and stop StreamSuite. Delete only the `Kokoro-1` folder at the path above. To reinstall, launch StreamSuite and choose **Install natural voices** again.
 
 ### Other settings
 

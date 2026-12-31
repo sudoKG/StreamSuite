@@ -1,10 +1,14 @@
-// Run through Install natural voices.cmd. The browser never downloads models.
+// Shared by TTS settings and the standalone installer. Only the fixed pack is downloaded.
 import { createHash } from 'node:crypto'
 import { cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { installed, pack, packRoot } from './pack.mjs'
+
+function progress(phase, percent) {
+  if (process.connected) process.send({ phase, percent })
+}
 
 if (installed()) {
   console.log('Natural voices are already installed.')
@@ -27,6 +31,7 @@ try {
     execFileSync('npm', flags, options)
   }
 
+  progress('prepare')
   // Only copy native binaries for this machine. The browser and GPU builds are unused.
   const modules = join(stage, 'node_modules')
   await cp(modules, join(target, 'node_modules'), {
@@ -44,7 +49,9 @@ try {
       return true
     },
   })
+  progress('download')
   await downloadModel(pathToFileURL(target + sep + 'model' + sep))
+  progress('verify')
   console.log('Testing speech generation offline...')
   execFileSync(
     process.execPath,
@@ -81,7 +88,19 @@ async function downloadModel(model) {
     const response = await fetch(base + name, { signal: AbortSignal.timeout(300000) })
     if (!response.ok)
       throw Error('Voice download failed for ' + name + ' (HTTP ' + response.status + ')')
-    const bytes = Buffer.from(await response.arrayBuffer())
+    const parts = []
+    let received = 0,
+      last = -1
+    for await (const chunk of response.body) {
+      parts.push(chunk)
+      received += chunk.length
+      if (name.endsWith('.onnx')) {
+        const percent = Math.min(100, Math.floor((received * 100) / 92361116))
+        if (percent !== last) progress('download', percent)
+        last = percent
+      }
+    }
+    const bytes = Buffer.concat(parts)
     if (!valid(bytes)) throw Error('Unexpected file contents for ' + name)
     await writeFile(file, bytes)
   }

@@ -695,18 +695,70 @@ function manage(id) {
   )
 }
 
+function voicePackControls() {
+  const { naturalVoices, voiceInstall } = live
+  if (naturalVoices?.length) {
+    return `<small class="row installed-voices">${icon('Check')} ${naturalVoices.length} natural voices installed · Offline</small>`
+  }
+  if (!voiceInstall) return '<small>Restart StreamSuite after your session to enable the voice installer.</small>'
+  const { phase, percent, step } = voiceInstall
+  const stages = {
+    runtime: 'Downloading speech software…',
+    prepare: 'Preparing local files…',
+    download: 'Downloading the voice model…',
+    verify: 'Checking the voices offline…',
+  }
+  if (stages[phase]) {
+    const measured = Number.isFinite(percent)
+    const label = stages[phase] + (measured ? ' ' + percent + '%' : '')
+    return `<div class="voice-pack"><span>${label}</span>
+      <progress aria-label="Voice installation" max="100" ${measured ? 'value="' + percent + '"' : ''}></progress>
+      <small>You can close settings while StreamSuite installs the voices.</small></div>`
+  }
+  const error = {
+    runtime: 'Could not download the speech software. Check your connection and that npm is installed.',
+    prepare: 'Could not prepare the files. Check your free space and folder permissions.',
+    download: 'Could not download or verify the voice model. Check your internet connection.',
+    verify: 'The offline voice test failed. Check your Node.js installation and free space.',
+  }
+  const retry = phase === 'failed'
+  return `<div class="voice-pack">
+    <strong>28 offline voices · US and UK English</strong>
+    <small>Free, optional download. Uses about 178 MB after installation. Allow 1 GB during setup.</small>
+    ${retry ? '<small class="danger">' + (error[step] || 'Installation failed. Please try again.') + '</small>' : ''}
+    ${btn(retry ? 'RefreshCw' : 'Download', 'installVoices', retry ? 'Retry installation' : 'Install natural voices')}
+  </div>`
+}
+function updateVoicePack(status) {
+  live.voiceInstall = status
+  if (status.voices) live.naturalVoices = status.voices
+  const hint = $('#speechHint')
+  if (!modal.open || !hint) return
+  hint.innerHTML = voicePackControls()
+  if (status.voices) {
+    const select = $('#speechVoice')
+    populateVoices(select, select.value, status.voices)
+  }
+}
+async function installVoices() {
+  updateVoicePack({ phase: 'runtime' })
+  try {
+    const status = await api('installVoices')
+    if (status.phase === 'ready' || live.voiceInstall.phase === 'runtime') updateVoicePack(status)
+  } catch (error) {
+    updateVoicePack({ phase: 'failed' })
+    throw error
+  }
+}
 function speechControls() {
   const volume = volumePercent(prefs.speechVolume)
   const speed = speechRate(prefs.speechSpeed).toFixed(1)
   return `<div class="stack speech-controls">
     <label>Read aloud<select name="speak">${options(['Chat', 'Activity', 'Both'], prefs.speak)}</select></label>
-    <label>Voice<select id="speechVoice" name="speechVoice" aria-label="Voice" aria-describedby="speechHint"></select>
-      <small id="speechHint">${live.naturalVoices?.length
-        ? live.naturalVoices.length + ' natural voices installed locally. Try Heart, Bella or Michael.'
-        : live.naturalVoices
-          ? 'Optional · Run “Install natural voices.cmd” for 28 offline voices (~178 MB), then refresh.'
-          : 'Restart StreamSuite after your session to enable the optional natural voices.'}</small>
-    </label>
+    <div class="voice-select">
+      <label>Voice<select id="speechVoice" name="speechVoice"></select></label>
+      <div id="speechHint" role="status">${voicePackControls()}</div>
+    </div>
     <div>
       <div class="row"><label class="grow" for="speechVolume">TTS volume</label><output for="speechVolume">${volume}%</output></div>
       <input type="range" id="speechVolume" name="speechVolume" min="0" max="100" value="${volume}" aria-valuetext="${volume}%">
@@ -1166,6 +1218,7 @@ async function click(a) {
       ),
     voice,
     speechSettings,
+    installVoices,
     testVoice,
     pause: () => pause(!paused),
     focus: () => {
@@ -1568,6 +1621,7 @@ source.onopen = async () => {
   if (closed) {
     live = await fetch('/state').then((r) => r.json())
     prefs = live.prefs
+    if (live.voiceInstall) updateVoicePack({ ...live.voiceInstall, voices: live.naturalVoices })
     closed = false
     companionCounts.clear()
     followCompanion()
@@ -1578,6 +1632,7 @@ source.onopen = async () => {
 }
 source.onmessage = (e) => {
   const { type, payload: p } = JSON.parse(e.data)
+  if (type === 'voiceInstall') return updateVoicePack(p)
   if (type === 'shutdown') {
     source.close()
     $('#app').innerHTML = ''

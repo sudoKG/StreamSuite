@@ -92,12 +92,15 @@ test('Application, SSE, channel pairing, activity, search, bookmarks, removal an
   const speech = { voice: 'af_heart', text: 'Hello', speed: 1 }
   await assert.rejects(call(speech, 'https://example.com', '/speech'), /denied/)
   await assert.rejects(call({ ...speech, voice: 'unknown' }, origin, '/speech'), /unavailable/)
-  const { naturalVoices } = await state()
+  await assert.rejects(call({ op: 'installVoices' }, 'https://example.com'), /denied/)
+  const { naturalVoices, voiceInstall } = await state()
+  assert.equal(voiceInstall.phase, 'idle')
   assert.ok(Array.isArray(naturalVoices))
   if (!naturalVoices.length) {
     await assert.rejects(call(speech, origin, '/speech'), /unavailable/)
   } else {
     assert.ok(naturalVoices.includes('af_heart'))
+    assert.deepEqual(await call({ op: 'installVoices' }), { phase: 'ready', voices: naturalVoices })
     await assert.rejects(call({ ...speech, speed: 3 }, origin, '/speech'), /speed/)
     await assert.rejects(call({ ...speech, text: 'x'.repeat(321) }, origin, '/speech'), /text/)
   }
