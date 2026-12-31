@@ -1,0 +1,115 @@
+[← Back to StreamSuite](../README.md)
+
+# StreamSuite setup and reference
+
+[Start](#start) · [Channels](#channel-support) · [Sign-in](#account-access) · [Extension](#browser-extension) · [Viewer counter](#streamsuite-viewer-counter) · [Spotlight](#spotlight-messages) · [User notes](#user-notes) · [OBS](#obs-and-other-streaming-software) · [Troubleshooting](#troubleshooting) · [Development](#storage-verification-and-development)
+
+A free local multichat app for Windows and OBS. No StreamSuite account, subscription, hosted database, paid forwarding service, or built-in channel limit. Live chat requires internet access. External providers set their own access limits and quotas.
+
+## Start
+
+1. Extract the ZIP if you are using it. Keep the files together. Node.js 22.17 or newer is required. The app was tested with 22.17 on Windows.
+2. Double-click **Start StreamSuite.cmd**. Leave its window running. If StreamSuite is already running, the launcher just opens the dashboard.
+3. Open [StreamSuite](http://127.0.0.1:4788/chat). The first visit shows sample conversations. Select **Add channel** to enter the real workspace. In a narrow window, open the menu at the upper left first.
+4. Click a channel for its own feed. Use **Manage** to pair a browser tab, sign in, retry, or remove the channel and its stored history. Return to **All chats** for the merged feed.
+5. To quit, open the session menu at the top and choose **Stop local server**, or press Ctrl+C in the launcher window. Closing a browser tab leaves the server running. The launcher can start it again.
+
+The row above chat shows the full viewer total and a breakdown by platform, including in the chat dock and when you select one channel. The total adds up reported concurrent viewers across all channels, even those hidden from the OBS counter. A dash means the count is unavailable. Someone watching on two platforms can count twice. Connected means the reader is connected. The broadcaster may be offline. A public room can still receive chat while offline.
+
+## Channel support
+
+| Source | Setup | Limits |
+| --- | --- | --- |
+| Twitch | Enter a login or channel URL. The IRC reader tries public access. Sign in if required. | Native badges, Twitch emotes and available BTTV, FFZ and 7TV sets. IRC supplies chat notices. Follows and reward events depend on EventSub permissions. |
+| YouTube | Enter a handle, a channel ID or a watch URL. Use a separate watch URL for each simultaneous broadcast. | The public reader uses the unofficial @miukyo/ytlc library. It can fail if the site changes, limits requests or requires sign-in. Connecting an account switches to YouTube Data API polling, which consumes quota. |
+| Kick | Enter the channel slug or channel URL. | Checks public chat history every five seconds. Bursts, removals, mod messages and non-chat events can be missed. |
+| TikTok and X | Add the handle and pair the live tab using the included extension. Use the actual broadcast page for X. | Experimental, read-only, no automatic discovery. Requires the chat to be visible in an open browser tab. |
+| Rumble | Enter a name, paste a public /user/ or /c/ channel URL, or paste a live video URL. No extension, account or key is needed. | Read-only. Channel names follow new public streams automatically. A video URL stays on that broadcast. Creator alerts via a [private API URL](https://rumble.com/account/livestream-api) are optional and replace the public reader for the session. |
+
+Channel names and local history survive a restart. Public readers retry automatically. Sign-ins, private API URLs and pairing codes must be supplied again after restarting StreamSuite. The app does not import older platform archives, ProChat accounts or settings. Public readers can include some recent history on connection. Coverage varies by platform, and missing provider data cannot be recovered by StreamSuite.
+
+## Account access
+
+Sending, deleting, timing out, banning, editing stream metadata and creating platform polls require an authorized account with the corresponding permissions. StreamSuite does not provide shared developer keys. Use your own provider app or a valid user access token. Never paste an account password, browser cookie or stream key.
+
+- Open the channel, select **Manage**, and choose **Sign in**. Register a web application at [Twitch](https://dev.twitch.tv/console/apps), [Google](https://console.cloud.google.com/apis/credentials) or [Kick](https://kick.com/settings/developer).
+- Set the exact callback URL to `http://localhost:4788/oauth`. For Google, enable YouTube Data API v3 and add your account as a test user if the OAuth app is in testing.
+- Supply the client ID and client secret locally, choose **Prepare sign-in**, then continue to the provider. Review the requested permissions there. Return to the dashboard after approval. The app tries to renew the token in memory when the provider issues a refresh token. Disconnect in Manage to forget credentials locally. Revoke access at the provider to revoke the grant.
+- Alternatively, expand **Use an existing access token**. The required scopes appear there. Manually supplied tokens expire and must be replaced.
+
+Choose destinations at the bottom of the composer. Enter sends and Shift+Enter starts a new line. Native replies use Twitch or Kick message IDs when available. Other replies use a mention. If some destinations fail, StreamSuite keeps the draft and selects the failed destinations. Check provider chat before retrying after a network failure.
+
+**Stream info** sends a title to the selected authorized channels. Category changes apply to Twitch and Kick. Polls publish to eligible Twitch and YouTube channels and combine the vote counts available from those providers. Keep StreamSuite running until the poll ends. If a provider reports an error, check the native poll before dismissing it locally.
+
+Hover over a message for quick actions or select a name for the profile, history and moderation menu. Timeouts last ten minutes. Only messages with the required platform IDs support moderation. Double-click a locally retained moderation notice to reveal or hide the original. A platform may omit the moderator’s identity or the original text. The chatter list includes recent speakers and up to 1,000 connected Twitch users per authorized channel. It cannot identify anonymous viewers.
+
+## Browser extension
+
+Use this read-only fallback when a public feed is unavailable. It copies new rendered chat rows to the local service, including messages that could appear on the overlay. Pair only an intended public stream.
+
+1. Chrome or Edge users can open the Extensions page, enable Developer mode, select **Load unpacked** and choose the included **extension** folder. Firefox users can open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select **extension/manifest.json**. Firefox removes temporary add-ons on restart. Grant the extension local access to 127.0.0.1 if prompted.
+2. In StreamSuite, select the channel, **Manage**, **Pair a browser tab**, then **Create pairing code**. Pairing pauses that channel’s automatic reader.
+3. Open the matching public stream or popped-out chat in the same browser. Select the StreamSuite extension, paste the code and choose **Pair this tab**. Leave the tab open. Only new rows are forwarded. Check that the popup recognizes the rows and verify new messages in StreamSuite.
+4. Select **Stop reading** in the extension to detach. Re-pair after reloading the tab or navigating to another stream. **Retry automatic connection** switches back to the native reader where supported.
+
+A paired tab can have zero recognized messages. Page layouts, cross-origin frames and browser permissions can prevent detection. The popup allows custom CSS selectors for the chat row, author and text. It has no posting ability and never requests cookies. The experimental TikTok and X integrations may miss events, especially gifts and alerts.
+
+## StreamSuite viewer counter
+
+Start StreamSuite once and open [Viewer counter](http://127.0.0.1:4789/) from the chat toolbar. Use **Chat** and **Viewer counter** to switch in the same tab. The tab remembers unsent messages and counter edits when you switch. **Apply to OBS** publishes your design. It runs locally with StreamSuite. The standalone Tally program and its settings remain separate. On the first run, StreamSuite copies the current Tally appearance if Tally is running. Changes made in StreamSuite only affect the new source.
+
+1. In OBS, add a **Browser** source, leave **Local file** unchecked and paste `http://127.0.0.1:4789/overlay`. Use **480 × 120** for the total, **480 × 180** for both rows or **480 × 320** for a vertical layout. Leave the default transparent CSS.
+2. Use the switches beside StreamSuite’s saved Twitch, YouTube, Kick and Rumble channels to choose which counts to include. The default includes new channels automatically. **Show** switches between the total, platform breakdown or both. Channels with the same platform are added together. For the most accurate total, avoid selecting both a channel and a duplicate link to the same broadcast.
+3. Try the presets and adjust the icon, label, type, colors, background, borders, number format and size. **Apply to OBS** saves to `data/viewer-counter.json`. The source checks the local service every two seconds. Preview backgrounds and sample data never appear in the actual source. Discard restores the last saved configuration.
+4. Keep StreamSuite running. You can close the editor. If OBS opens first, refresh its browser source after launching StreamSuite.
+
+StreamSuite’s public readers check Twitch through DecAPI and Kick directly about every 15 seconds, and YouTube and Rumble about every 30 seconds. A bare Rumble name tries the channel and then the user profile if the channel is missing. A Rumble profile link counts distinct live broadcasts in its Live tab. Use the profile or channel instead of a single Rumble video for viewer counts. Some services delay or hide counts. Offline channels contribute zero. Missing counts show a dash and are excluded from the total. One person on two platforms may count twice. TikTok and X have no public viewer reader here.
+
+## Spotlight messages
+
+In **Tools → Spotlight**, copy the URL for an OBS **Browser** source. Use **800 × 240** and leave **Local file** unchecked. The source is transparent when idle. Choose a theme, accent color, platform icon and optional timer. The timer starts when you feature a message.
+
+- Hover over a message and click its pin to feature it immediately. Click another pin to replace it. For a preview, choose **Message options → Preview Spotlight**.
+- Click **Clear** above chat to remove it. Spotlight clears when a deletion reaches the app, the channel is removed or the server restarts. A message selected directly can appear even if you excluded that channel from the regular chat overlay.
+- Demo mode previews in the dashboard only. Spotlight uses plain text, with no chat controls or notes in the output.
+
+## User notes
+
+Click a chatter's name or choose **Message options → Private note**. Save, edit or delete a note in the profile. **Tools → User notes** searches names, platforms, channel names and note text.
+
+A **Possible match** shows notes from another channel with the same normalized name. It ignores capitalization, a leading @ and extra spaces. Names alone do not establish identity. Notes stay separate per platform and channel, using the platform user ID when available and the displayed name otherwise.
+
+Notes live in this browser's local storage on this computer. They stay out of the server, OBS sources, Git and the ZIP. An OBS dock or a different browser profile has its own notes. Anyone with access to the same browser profile can read them. Clearing site data removes them. Demo notes are separate.
+
+## OBS and other streaming software
+
+| Use | Local URL |
+| --- | --- |
+| Spotlight message | [Spotlight browser source](http://127.0.0.1:4788/spotlight.html) |
+| Viewer counter | [Viewer browser source](http://127.0.0.1:4789/overlay) |
+| Browser source with transparent canvas | [Overlay](http://127.0.0.1:4788/overlay) |
+| Custom Browser Dock for chat | [Chat dock](http://127.0.0.1:4788/chat?live&dock) |
+| Custom Browser Dock for recent alerts | [Activity dock](http://127.0.0.1:4788/activity?live&dock) |
+
+Use **Overlay** for font, emote size, opacity, horizontal or stacked layout, text effects, fade time and channel visibility. Set fade to zero to retain the latest messages. The copy button beside a channel creates a source restricted to that channel. Demo messages never enter the OBS overlay. Test the preview before streaming. No OBS scene or account settings are changed by installation.
+
+**Settings** changes dashboard appearance, speech content and optional currency conversion. The speaker button turns speech on for new arrivals. Speech depends on browser voices and may skip messages if the queue is full. Currency conversion requests daily rates from Frankfurter and leaves the original amount visible. Activity filtering applies to overlay alerts and read-aloud. Ctrl+K opens search. Scrolling up pauses the feed. Choose Resume to catch up.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| The launcher asks for Node.js | Install [Node.js](https://nodejs.org/en/download), then reopen the launcher. Run `node --version` in a new terminal to verify you have 22.17 or newer. |
+| The dashboard works but OBS is blank | Check that **Local file** is off and the source URL matches the table above. Refresh the source after starting StreamSuite. Sample messages stay in the dashboard. Spotlight is transparent until you pin a live message. |
+| Chat is connected but frozen | Scroll to the bottom or choose **Resume**. If you paired a browser tab, keep the tab open with chat visible. |
+| The counter and dashboard disagree | Check the channel switches in **Viewer counter** and choose **Apply to OBS**. The dashboard always totals all channels. Allow time for the next platform refresh. |
+| Rumble chat works but the count is missing | Add the channel or profile URL instead of the video URL. Remove duplicate feeds only if you are ready to delete their local history. |
+| A note is missing in the OBS dock | Open the browser profile where you saved the note. The OBS dock has separate browser storage. |
+
+## Storage, verification and development
+
+StreamSuite binds only to 127.0.0.1 on ports 4788 and 4789. Use it on a trusted computer. Keep both ports private. Other local processes can access the service. The unencrypted **data/streamsuite.sqlite** stores channel names, settings, polls and messages. Messages, including bookmarks, expire after 30 days with hourly and startup cleanup. Search returns up to 1,000 matches at once. Demo edits are stored separately in browser local storage. Platform data, avatars and emotes may be retrieved from their respective services. The ZIP excludes runtime data.
+
+Run `npm test` for isolated local integration and simulated platform tests. Run `node tests/read-public.mjs` for a short, read-only network check that logs connection status and message arrival without printing chat content. Live results vary. The public reader was tested on Twitch, YouTube and Kick. Authenticated operations were tested with mock responses. The extension, Rumble creator alerts and rendering inside OBS need a real-session check.
+
+Run `node server.mjs` for a console-only start. All runtime dependencies are bundled. Only asset regeneration needs `npm ci` followed by `npm run assets`. See the [third-party notices](../NOTICE.txt).
