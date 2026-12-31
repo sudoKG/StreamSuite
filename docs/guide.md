@@ -23,10 +23,11 @@ The row above chat shows the full viewer total and a breakdown by platform, incl
 | Twitch | Enter a login or channel URL. The IRC reader tries public access. Sign in if required. | Native badges, Twitch emotes and available BTTV, FFZ and 7TV sets. IRC supplies chat notices. Follows and reward events depend on EventSub permissions. |
 | YouTube | Enter a handle, a channel ID or a watch URL. Use a separate watch URL for each simultaneous broadcast. | The public reader uses the unofficial @miukyo/ytlc library. It can fail if the site changes, limits requests or requires sign-in. Connecting an account switches to YouTube Data API polling, which consumes quota. |
 | Kick | Enter the channel slug or channel URL. | Checks public chat history every five seconds. Bursts, removals, mod messages and non-chat events can be missed. |
-| TikTok and X | Add the handle and pair the live tab using the included extension. Use the actual broadcast page for X. | Experimental, read-only, no automatic discovery. Requires the chat to be visible in an open browser tab. |
+| TikTok | Add `@handle` or `https://www.tiktok.com/@handle/live`. | Experimental Windows reader. Reads visible comments and recognized gift and follow rows. |
+| X | Use an `https://x.com/i/broadcasts/…` link or a handle. | Experimental Windows reader. A handle works when the profile exposes a live broadcast link. |
 | Rumble | Enter a name, paste a public /user/ or /c/ channel URL, or paste a live video URL. No extension, account or key is needed. | Read-only. Channel names follow new public streams automatically. A video URL stays on that broadcast. Creator alerts via a [private API URL](https://rumble.com/account/livestream-api) are optional and replace the public reader for the session. |
 
-Channel names and local history survive a restart. Public readers retry automatically. Sign-ins, private API URLs and pairing codes must be supplied again after restarting StreamSuite. The app does not import older platform archives, ProChat accounts or settings. Public readers can include some recent history on connection. Coverage varies by platform, and missing provider data cannot be recovered by StreamSuite.
+Channel names and local history survive a restart. Public readers retry automatically. API sign-ins, private API URLs and pairing codes must be supplied again after restarting StreamSuite. The app does not import older platform archives, ProChat accounts or settings. Public readers can include some recent history on connection. Coverage varies by platform, and missing provider data cannot be recovered by StreamSuite.
 
 ## Account access
 
@@ -43,12 +44,25 @@ Choose destinations at the bottom of the composer. Enter sends and Shift+Enter s
 
 Hover over a message for quick actions or select a name for the profile, history and moderation menu. Timeouts last ten minutes. Only messages with the required platform IDs support moderation. Double-click a locally retained moderation notice to reveal or hide the original. A platform may omit the moderator’s identity or the original text. The chatter list includes recent speakers and up to 1,000 connected Twitch users per authorized channel. It cannot identify anonymous viewers.
 
+## TikTok and X
+
+1. Select **Add channel**, choose **TikTok** or **X**, then enter a handle or live link. The reader starts in the background. On X, a direct broadcast link is the most reliable option. Post links and audio Spaces are different.
+2. If chat stays on **Waiting** or **Sign in**, select the channel, then **Manage → Open reader window**. Sign in or complete any platform verification on the site. Use **Return to channel** after sign-in. For an X profile, open the live broadcast if StreamSuite cannot find it automatically. Keep live chat expanded.
+3. Select **Hide reader** when chat appears. The muted page stays open in the background. **Retry connection** restarts the reader. The reader checks an idle profile again about every two minutes while hidden. A direct X broadcast link follows only that event.
+4. If the site layout prevents detection, expand **Optional extension pairing** to use a regular browser tab instead. **Use built-in reader** switches back. Pairing codes expire when the server stops, and these channels resume with the built-in reader on restart.
+
+The first connection downloads the pinned [Microsoft WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50) from NuGet, verifies its checksum and builds the included Windows helper locally. It needs Windows 10 or 11 with the [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/), Windows tar and the .NET Framework compiler. No extension, StreamSuite account or third-party chat service is required. The platform may still require a sign-in.
+
+StreamSuite keeps separate WebView2 profiles for X and TikTok under `%LOCALAPPDATA%\StreamSuite\Readers`. These can retain site sign-ins across restarts. To clear a sign-in, sign out in the reader or stop StreamSuite and remove only that platform’s profile folder. Each active page uses memory and may stream muted video. The reader sends recognized chat rows and viewer counts to the local server, which uses the same history and overlay rules as other channels.
+
+Only messages rendered by the platform can appear. Busy chats, site changes, sign-in prompts and restricted streams can cause missing messages or counts. These readers do not send messages or moderate. Keep the extension as a fallback for unsupported layouts.
+
 ## Browser extension
 
 Use this read-only fallback when a public feed is unavailable. It copies new rendered chat rows to the local service, including messages that could appear on the overlay. Pair only an intended public stream.
 
 1. Chrome or Edge users can open the Extensions page, enable Developer mode, select **Load unpacked** and choose the included **extension** folder. Firefox users can open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select **extension/manifest.json**. Firefox removes temporary add-ons on restart. Grant the extension local access to 127.0.0.1 if prompted.
-2. In StreamSuite, select the channel, **Manage**, **Pair a browser tab**, then **Create pairing code**. Pairing pauses that channel’s automatic reader.
+2. In StreamSuite, select the channel, **Manage**, **Optional extension pairing**, then **Create pairing code**. Pairing pauses that channel’s automatic reader.
 3. Open the matching public stream or popped-out chat in the same browser. Select the StreamSuite extension, paste the code and choose **Pair this tab**. Leave the tab open. Only new rows are forwarded. Check that the popup recognizes the rows and verify new messages in StreamSuite.
 4. Select **Stop reading** in the extension to detach. Re-pair after reloading the tab or navigating to another stream. **Retry automatic connection** switches back to the native reader where supported.
 
@@ -59,11 +73,11 @@ A paired tab can have zero recognized messages. Page layouts, cross-origin frame
 Start StreamSuite once and open [Viewer counter](http://127.0.0.1:4789/) from the chat toolbar. Use **Chat** and **Viewer counter** to switch in the same tab. The tab remembers unsent messages and counter edits when you switch. **Apply to OBS** publishes your design. It runs locally with StreamSuite. The standalone Tally program and its settings remain separate. On the first run, StreamSuite copies the current Tally appearance if Tally is running. Changes made in StreamSuite only affect the new source.
 
 1. In OBS, add a **Browser** source, leave **Local file** unchecked and paste `http://127.0.0.1:4789/overlay`. Use **480 × 120** for the total, **480 × 180** for both rows or **480 × 320** for a vertical layout. Leave the default transparent CSS.
-2. Use the switches beside StreamSuite’s saved Twitch, YouTube, Kick and Rumble channels to choose which counts to include. The default includes new channels automatically. **Show** switches between the total, platform breakdown or both. Channels with the same platform are added together. For the most accurate total, avoid selecting both a channel and a duplicate link to the same broadcast.
+2. Use the switches beside StreamSuite’s saved channels to choose which counts to include. The default includes new channels automatically. **Show** switches between the total, platform breakdown or both. Channels with the same platform are added together. For the most accurate total, avoid selecting both a channel and a duplicate link to the same broadcast.
 3. Try the presets and adjust the icon, label, type, colors, background, borders, number format and size. **Apply to OBS** saves to `data/viewer-counter.json`. The source checks the local service every two seconds. Preview backgrounds and sample data never appear in the actual source. Discard restores the last saved configuration.
 4. Keep StreamSuite running. You can close the editor. If OBS opens first, refresh its browser source after launching StreamSuite.
 
-StreamSuite’s public readers check Twitch through DecAPI and Kick directly about every 15 seconds, and YouTube and Rumble about every 30 seconds. A bare Rumble name tries the channel and then the user profile if the channel is missing. A Rumble profile link counts distinct live broadcasts in its Live tab. Use the profile or channel instead of a single Rumble video for viewer counts. Some services delay or hide counts. Offline channels contribute zero. Missing counts show a dash and are excluded from the total. One person on two platforms may count twice. TikTok and X have no public viewer reader here.
+StreamSuite’s public readers check Twitch through DecAPI and Kick directly about every 15 seconds, and YouTube and Rumble about every 30 seconds. A bare Rumble name tries the channel and then the user profile if the channel is missing. A Rumble profile link counts distinct live broadcasts in its Live tab. Use the profile or channel instead of a single Rumble video for viewer counts. Some services delay or hide counts. Offline channels contribute zero. Missing counts show a dash and are excluded from the total. One person on two platforms may count twice. TikTok and X use current viewer labels from the built-in reader when available. Abbreviated counts such as 1.4K are approximate. Cumulative views, likes and replay totals are excluded.
 
 ## Spotlight messages
 

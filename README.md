@@ -47,7 +47,10 @@ StreamSuite handles chat and browser overlays. Keep your encoder and any service
 | **YouTube** | `@handle`, channel ID or watch URL | Public reader or authorized YouTube Data API | Yes |
 | **Kick** | Channel name or URL | Public chat checked every five seconds | Yes |
 | **Rumble** | Name, profile, channel or live video URL | Read-only, no extension or account linking | Use a profile or channel |
-| **TikTok & X** | Handle and an open live tab | Experimental, read-only [browser extension](docs/guide.md#browser-extension) | Unavailable |
+| **TikTok LIVE** | `@handle` or TikTok LIVE URL | Built-in Windows reader · Experimental, read-only | When displayed |
+| **X Live** | Direct broadcast link or `@handle` | Built-in Windows reader · Experimental, read-only | When labeled as watching now |
+
+**TikTok and X work without an extension.** StreamSuite opens the live page in a muted Windows reader. If a platform needs sign-in, select **Manage → Open reader window**. The first connection downloads about 10 MB of Microsoft WebView2 support files. See [reader setup and limitations](docs/guide.md#tiktok-and-x).
 
 [Connect an account](docs/guide.md#account-access) to send messages, moderate chat or update stream titles on supported channels. You can also run polls across eligible Twitch and YouTube channels. Public readers can miss events or require sign-in. See [platform limits](docs/guide.md#channel-support).
 

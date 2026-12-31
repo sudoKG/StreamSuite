@@ -185,7 +185,7 @@ function paint() {
     count: totalFor(active.filter((c) => c.platform === platform)),
   }))
   const demo = (platforms.length ? platforms : ['Twitch', 'YouTube', 'Kick', 'Rumble']).map(
-    (platform, i) => ({ platform, count: [825, 318, 94, 47][i] }),
+    (platform, i) => ({ platform, count: [825, 318, 94, 47, 32, 12][i] }),
   )
   const sampleCount = totalFor(demo)
   const shown = sample ? sampleCount : total

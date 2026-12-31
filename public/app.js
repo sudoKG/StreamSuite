@@ -240,7 +240,7 @@ function left() {
  ${channels
    .map(
      (c) =>
-       `<button class="nav ${view === c.id ? 'active' : ''}" data-a="view:${c.id}" title="${esc(c.platform + ' · ' + c.status)}">${logo(c.platform)}<span class="grow cut">${esc(c.name)}</span><small>${c.viewers != null ? num(c.viewers) : c.status === 'Connected' ? '<i class="dot"></i>' : c.status === 'Connecting' ? '…' : c.status === 'Pair tab' ? 'Pair' : c.status === 'Waiting' ? 'Waiting' : 'Retry'}</small></button>`,
+       `<button class="nav ${view === c.id ? 'active' : ''}" data-a="view:${c.id}" title="${esc(c.platform + ' · ' + c.status)}">${logo(c.platform)}<span class="grow cut">${esc(c.name)}</span><small>${c.viewers != null ? num(c.viewers) : c.status === 'Connected' ? '<i class="dot"></i>' : c.status === 'Connecting' ? '…' : c.status === 'Pair tab' ? 'Pair' : c.status === 'Waiting' ? 'Waiting' : c.status === 'Sign in' ? 'Sign in' : 'Retry'}</small></button>`,
    )
    .join('')}
  <button class="nav add" data-a="add">${icon('Plus')} Add channel</button>
@@ -629,12 +629,18 @@ function switchDialog() {
 }
 function hint() {
   const p = $('#platform').value
+  if (['TikTok', 'X'].includes(p) && !live.builtInReaders) {
+    $('#hint').textContent = 'Restart StreamSuite between broadcasts to enable the built-in reader. This session still needs the extension.'
+    return
+  }
   $('#hint').textContent =
     {
       YouTube:
         'Enter @handle for automatic discovery, or paste a specific YouTube watch URL. Add separate URLs for simultaneous streams.',
       Twitch: 'Use a public Twitch login. Connect your account later for posting and moderation.',
       Kick: 'Use a channel slug. If the public connection is blocked, pair an open chat tab.',
+      TikTok: 'Enter @handle or a TikTok LIVE link. The built-in Windows reader opens a muted page in the background. First use downloads about 10 MB from Microsoft via NuGet. No extension required.',
+      X: 'Paste the x.com/i/broadcasts/… link for best results, or enter @handle to check the profile. The muted Windows reader may need sign-in. First use downloads about 10 MB from Microsoft via NuGet.',
       Rumble:
         'Enter a Rumble name or paste a public channel or live video URL. Chat connects automatically, with no account or extension.',
     }[p] ||
@@ -649,6 +655,18 @@ function account() {
  ${live.channels.map((c) => `<button class="row panel" data-a="manage:${c.id}">${logo(c.platform)}<span class="grow cut">${esc(c.name)}</span><small>${esc(c.account || c.status)}</small>${icon('ChevronRight')}</button>`).join('') || '<p>No channels connected yet.</p>'}
  ${btn('Plus', 'add', 'Add channel', 'primary')}${preview ? btn('Radio', 'live', 'Leave demo mode') : ''}</div>`,
   )
+}
+function readerPanel(c) {
+  const message = c.bridge
+    ? 'Extension pairing is active. Choose Use built-in reader to switch back.'
+    : c.note || 'Waiting for live chat.'
+  return `<div id="readerPanel" data-id="${esc(c.id)}" data-state="${esc(c.status)}" data-note="${esc(c.note || '')}" data-bridge="${!!c.bridge}" class="stack">
+    <div class="row">${logo(c.platform)} ${c.platform}<div class="grow"></div><strong>${esc(c.status)}</strong></div>
+    <p role="status">${esc(message)}</p>
+    ${c.bridge ? '' : btn('Monitor', 'showReader:' + c.id, 'Open reader window', 'primary')}
+    ${btn('RefreshCw', 'retry:' + c.id, c.bridge ? 'Use built-in reader' : 'Retry connection')}
+    <small>Experimental · Read-only. Hiding the reader keeps it running. Sign in only on the platform page. StreamSuite uses a separate local browser profile.</small>
+  </div>`
 }
 function manage(id) {
   const c = live.channels.find((c) => c.id === id)
@@ -665,8 +683,8 @@ function manage(id) {
   }[p]
   dialog(
     c.name,
-    `<div class="stack"><div class="row">${logo(p)} ${p}<div class="grow"></div>${esc(c.status)}</div>
- <p>${esc(c.note || c.title || 'Listening for messages')}</p>
+    `<div class="stack">${live.builtInReaders && ['TikTok','X'].includes(p) ? readerPanel(c) : `<div class="row">${logo(p)} ${p}<div class="grow"></div>${esc(c.status)}</div>
+ <p>${esc(c.note || c.title || 'Listening for messages')}</p>`}
  ${
    c.account
      ? `<div class="row">Connected as ${esc(c.account)} ${btn('LogOut', 'logout:' + id, 'Disconnect')}</div>`
@@ -685,7 +703,7 @@ function manage(id) {
  ${
    p === 'Rumble'
      ? ''
-     : `<details ${c.status === 'Pair tab' ? 'open' : ''}><summary>Pair a browser tab</summary>
+     : `<details ${c.status === 'Pair tab' ? 'open' : ''}><summary>Optional extension pairing</summary>
  <div class="stack"><p>Experimental. In Chrome or Edge, open Extensions, enable Developer mode and choose Load unpacked. Select StreamSuite’s <b>extension</b> folder. In Firefox, open about:debugging#/runtime/this-firefox and load extension/manifest.json as a temporary add-on. Open the stream tab, click the StreamSuite extension and paste a pairing code. Keep the tab open.</p>
  <p>Pairing replaces this channel’s automatic reader. The code works until you reconnect or restart StreamSuite.</p>${btn('Cable', 'pair:' + id, 'Create pairing code')}<div id="code"></div></div></details>`
  }
@@ -1344,6 +1362,9 @@ async function click(a) {
       await navigator.clipboard.writeText(location.origin + '/overlay' + (id ? '?channel=' + id : ''))
       toast('Overlay URL copied')
     },
+    showReader: async () => {
+      await api('showReader', { id })
+    },
     pair: async () => {
       const key = await api('pair', { id })
       $('#code').innerHTML = '<input readonly value="' + key + '">'
@@ -1353,6 +1374,7 @@ async function click(a) {
     },
     retry: async () => {
       await api('retry', { id })
+      if ($('#readerPanel')) return
       close()
       toast('Reconnecting…')
     },
@@ -1689,6 +1711,14 @@ source.onmessage = (e) => {
   if (type === 'channels') {
     const authorized = p.filter((c) => c.account && !live.channels.find((d) => d.id === c.id)?.account)
     live.channels = p
+    const panel = modal.open && $('#readerPanel')
+    if (panel) {
+      const reader = p.find((c) => c.id === panel.dataset.id)
+      if (reader) {
+        if (panel.dataset.state !== reader.status || panel.dataset.note !== (reader.note || '') ||
+            panel.dataset.bridge !== String(!!reader.bridge)) panel.outerHTML = readerPanel(reader)
+      }
+    }
     if (authorized.length && detailPage === 'signin') {
       close()
       toast('Connected ' + authorized[0].platform)

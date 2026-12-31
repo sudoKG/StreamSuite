@@ -374,6 +374,11 @@ async function command(a) {
     broadcast('removed', id)
     return
   }
+  if (op === 'showReader') {
+    if (!c.stop?.show) throw Error('Retry the built-in reader first.')
+    c.stop.show()
+    return
+  }
   if (op === 'retry') {
     c.bridge = false
     persist()
@@ -511,6 +516,7 @@ const server = createServer(async (req, res) => {
       return respond({
         channels: safe(),
         viewerCounts: true,
+        builtInReaders: true,
         naturalVoices: naturalVoices(),
         voiceInstall: installer.current(),
         prefs,
@@ -542,9 +548,8 @@ const server = createServer(async (req, res) => {
 })
 server.listen(port, '127.0.0.1', () => {
   console.log('StreamSuite  ' + origin + '/chat')
-  // Pairing codes are session-only. Resume public Rumble chat even for channels
-  // saved with the old extension-only setup.
-  for (const c of channels) if (c.platform === 'Rumble') c.bridge = false
+  // Pairing codes expire on restart. Prefer automatic connections on these services.
+  for (const c of channels) if (['Rumble', 'X', 'TikTok'].includes(c.platform)) c.bridge = false
   persist()
   channels.forEach(start)
   if (!temp && port === 4788)

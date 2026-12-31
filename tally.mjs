@@ -105,13 +105,16 @@ export class Counter {
     const source = this.sources.get(c.id)
     const result = source?.result
     if (result?.count != null) return result
-    if (Number.isSafeInteger(c.viewers) && c.viewers >= 0 && c.status === 'Connected')
+    const managed = ['X', 'TikTok'].includes(c.platform)
+    if (Number.isSafeInteger(c.viewers) && c.viewers >= 0 &&
+        (c.status === 'Connected' || (managed && !c.bridge && c.status === 'Waiting')))
       return { count: c.viewers, status: 'StreamSuite' }
+    if (managed) return { count: null, status: 'Count unavailable' }
     return result || { status: c.video ? 'Use a channel link' : 'Count unavailable', count: null }
   }
   rows() {
     return this.getChannels()
-      .filter((c) => platforms.includes(c.platform.toLowerCase()))
+      .filter((c) => platforms.includes(c.platform.toLowerCase()) || ['X', 'TikTok'].includes(c.platform))
       .map((c) => ({
         id: c.id,
         platform: c.platform,

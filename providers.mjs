@@ -1,9 +1,11 @@
+import { parseLiveChannel, readLivePage, usesReader } from './readers/index.mjs'
 import { parseRumble, readRumble } from './rumble.mjs'
 import { YTLiveChat } from './ytlc.mjs'
 
 const enc = encodeURIComponent
 export const platforms = ['Twitch', 'YouTube', 'Kick', 'TikTok', 'X', 'Rumble']
 export function parseChannel(platform, input) {
+  if (usesReader(platform)) return parseLiveChannel(platform, input)
   if (platform === 'Rumble') return parseRumble(input)
   if (!platforms.includes(platform)) throw Error('Choose a platform')
   let name = String(input || '').trim(),
@@ -214,6 +216,7 @@ function twitchEvents(c, send) {
   return close
 }
 export function connect(c, { status, add, remove, counts }) {
+  if (usesReader(c.platform) && !c.bridge) return readLivePage(c, { status, add, counts })
   if (c.platform === 'Rumble' && !c.auth && !c.bridge)
     return readRumble(c, { status, add, remove, counts })
   let closed = false,
@@ -572,7 +575,7 @@ export function connect(c, { status, add, remove, counts }) {
   }
   async function start() {
     if (closed) return
-    if (c.bridge || ['TikTok', 'X'].includes(c.platform))
+    if (c.bridge)
       return report('Pair tab', 'Use the extension to connect a live chat tab')
     try {
       if (!loaded && c.status !== 'Connecting') report('Connecting')

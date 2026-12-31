@@ -154,7 +154,7 @@ test('Application, SSE, channel pairing, activity, search, bookmarks, removal an
     await assert.rejects(call({ ...speech, speed: 3 }, origin, '/speech'), /speed/)
     await assert.rejects(call({ ...speech, text: 'x'.repeat(321) }, origin, '/speech'), /text/)
   }
-  const id = await call({ op: 'add', platform: 'TikTok', name: '@local_test' })
+  const id = await call({ op: 'add', platform: 'TikTok', name: '@local_test', bridge: true })
   assert.equal((await state()).channels[0].status, 'Pair tab')
   const key = await call({ op: 'pair', id })
   const bridge = (a) =>
