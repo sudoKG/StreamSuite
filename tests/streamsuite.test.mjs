@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
+import { mkdir, mkdtemp, writeFile, rm, readFile, unlink, readdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { action, irc, parseChannel, authorize } from '../providers.mjs'
 import { begin, finish } from '../oauth.mjs'
 import { readText } from '../public/speech.js'
@@ -48,6 +51,53 @@ test('URLs, channel handles and IRC', () => {
   assert.match(msg.images.Kappa, /25/)
   assert.equal(irc('PING :tmi.twitch.tv').cmd, 'PING')
 })
+test('Uninstall requires confirmation and removes only the isolated pack', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'streamsuite-uninstall-'))
+  const path = join(root, 'StreamSuite', 'Kokoro-1')
+  const port = 20200 + Math.floor(Math.random() * 200)
+  const origin = 'http://127.0.0.1:' + port
+  const child = spawn(process.execPath, ['server.mjs'], {
+    env: { ...process.env, LOCALAPPDATA: root, STREAMSUITE_TEMP: '1', STREAMSUITE_PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  t.after(async () => {
+    child.kill()
+    await rm(root, { recursive: true, force: true })
+  })
+  await once(child.stdout, 'data')
+  const call = (body, from = origin) => fetch(origin + '/api', {
+    method: 'POST',
+    headers: { origin: from, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const state = () => fetch(origin + '/state').then((r) => r.json())
+  const uninstall = { op: 'uninstallVoices', confirm: true }
+  const sentinel = join(root, 'StreamSuite', 'keep.txt')
+  for (const speechVoice of ['kokoro:af_test', 'browser-voice']) {
+    await mkdir(join(path, 'model'), { recursive: true })
+    await mkdir(join(path, 'node_modules'))
+    await writeFile(join(path, 'ready.json'), '["af_test"]')
+    await writeFile(sentinel, 'keep')
+    assert.deepEqual((await state()).naturalVoices, ['af_test'])
+    await call({ op: 'prefs', values: { speechVoice, speechVolume: 41, speechSpeed: 1.3 } })
+    assert.equal((await call(uninstall, 'https://example.com')).status, 403)
+    assert.equal((await call({ op: 'uninstallVoices' })).status, 400)
+    const unknown = join(path, 'unexpected.txt')
+    await writeFile(unknown, 'keep')
+    assert.equal((await call(uninstall)).status, 400)
+    assert.equal(await readFile(unknown, 'utf8'), 'keep')
+    assert.equal((await state()).prefs.speechVoice, speechVoice)
+    await unlink(unknown)
+    assert.equal((await call(uninstall)).status, 200)
+    assert.deepEqual(await readdir(join(root, 'StreamSuite')), ['keep.txt'])
+    const { prefs, naturalVoices } = await state()
+    assert.deepEqual(naturalVoices, [])
+    assert.equal(prefs.speechVoice, speechVoice === 'kokoro:af_test' ? '' : speechVoice)
+    assert.equal(prefs.speechVolume, 41)
+    assert.equal(prefs.speechSpeed, 1.3)
+  }
+})
+
 test('Application, SSE, channel pairing, activity, search, bookmarks, removal and token isolation', async (t) => {
   const port = 19480 + Math.floor(Math.random() * 300)
   const origin = 'http://127.0.0.1:' + port

@@ -9,6 +9,10 @@ export function enableAudio() {
 
 export function stopSpeech() {
   window.speechSynthesis?.cancel()
+  stopNatural()
+}
+
+export function stopNatural() {
   queued = null
   current?.controller.abort()
   current?.source?.stop()

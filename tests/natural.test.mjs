@@ -36,6 +36,34 @@ test('Voice installation shares progress, retries cleanly and skips installed pa
   assert.equal(workers.length, 2)
 })
 
+test('Voice pack removal blocks concurrent changes and allows retry and reinstall', async () => {
+  const worker = new EventEmitter()
+  let voices = ['af_heart']
+  let locked = true
+  const manager = voiceInstaller(
+    () => {},
+    () => worker,
+    () => voices,
+    async () => {
+      if (locked) throw Error('File in use')
+      voices = []
+    },
+  )
+  await assert.rejects(manager.uninstall(), /Could not uninstall/)
+  assert.equal(manager.current().phase, 'removeFailed')
+  locked = false
+  const removing = manager.uninstall()
+  assert.equal(manager.install().phase, 'removing')
+  await assert.rejects(manager.uninstall(), /in progress/)
+  assert.deepEqual(await removing, { phase: 'removed', voices: [] })
+  await assert.rejects(manager.uninstall(), /No installed/)
+  assert.equal(manager.install().phase, 'runtime')
+  await assert.rejects(manager.uninstall(), /in progress/)
+  voices = ['af_heart']
+  worker.emit('close', 0)
+  assert.equal(manager.current().phase, 'ready')
+})
+
 test('Natural playback uses the local endpoint, respects mute, and cancels queued speech', async (t) => {
   const requests = []
   const starts = []

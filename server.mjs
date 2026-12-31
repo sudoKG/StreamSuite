@@ -218,6 +218,14 @@ let rates,
 async function command(a) {
   const { op, id } = a
   if (op === 'installVoices') return installer.install()
+  if (op === 'uninstallVoices') {
+    if (a.confirm !== true) throw Error('Confirm voice pack removal first.')
+    const result = await installer.uninstall()
+    if (prefs.speechVoice?.startsWith('kokoro:')) {
+      await command({ op: 'prefs', values: { speechVoice: '' } })
+    }
+    return result
+  }
   if (op === 'shutdown') {
     setTimeout(() => {
       broadcast('shutdown', null)
@@ -471,6 +479,7 @@ const server = createServer(async (req, res) => {
       }
       const a = JSON.parse(body)
       if (path === '/speech') {
+        if (installer.current().phase === 'removing') throw Error('Voice pack is being removed.')
         const audio = await synthesize(a)
         res.writeHead(200, { 'Content-Type': 'application/octet-stream' })
         return res.end(audio)

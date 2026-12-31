@@ -15,6 +15,22 @@ export function naturalVoices() {
 
 let child, idle, active
 
+// Windows keeps native runtime files locked until the speech process exits.
+export async function releaseEngine() {
+  clearTimeout(idle)
+  const worker = child
+  if (!worker) return
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error('Voice engine is still running.')), 5000)
+    worker.once('exit', () => {
+      clearTimeout(timer)
+      resolve()
+    })
+    worker.kill()
+  })
+  clearTimeout(idle)
+}
+
 // Keep inference off the chat event loop. Never store chat text or generated audio.
 export async function synthesize({ text, voice, speed }) {
   if (!naturalVoices().includes(voice))

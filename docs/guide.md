@@ -115,7 +115,7 @@ The new voices appear automatically. If you updated from an older server, stop i
 
 Kokoro runs locally on the CPU without a subscription or API key. The first message can take a few seconds while the model loads. To keep up with live chat, natural speech reads up to 320 characters including the name and keeps one message waiting. The speech process closes after three idle minutes. StreamSuite does not save the audio.
 
-To remove the pack, select **Browser default**, save and stop StreamSuite. Delete only the `Kokoro-1` folder at the path above. To reinstall, launch StreamSuite and choose **Install natural voices** again.
+To free about 178 MB, open **TTS settings**, choose **Uninstall natural voices** and confirm with **Uninstall**. This stops local speech and removes the offline pack from this Windows account. Any selected Kokoro voice switches to **Browser default**. Browser voices, speed and volume settings stay intact. Choose **Install natural voices** to bring the pack back at any time.
 
 ### Other settings
 

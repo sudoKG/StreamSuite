@@ -1442,8 +1442,14 @@ body.overlay {
   accent-color: var(--green);
 }
 .installed-voices,
-.voice-pack .btn {
+.voice-pack [data-a='installVoices'] {
   color: var(--green);
+}
+.voice-pack .remove-voices {
+  color: var(--muted);
+}
+.voice-pack .remove-voices:hover {
+  color: var(--danger);
 }
 .installed-voices .icon {
   width: 15px;

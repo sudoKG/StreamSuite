@@ -23,7 +23,7 @@ import { demo } from './demo.js'
 import { spotlightTools } from './spotlight-tools.js'
 import { notesTools } from './notes.js'
 import { viewerStrip } from './audience.js'
-import { enableAudio, isNatural, stopSpeech } from './natural.js'
+import { enableAudio, isNatural, stopNatural, stopSpeech } from './natural.js'
 import { populateVoices, readText, speechRate, volumePercent } from './speech.js'
 const path = location.pathname,
   params = new URLSearchParams(location.search),
@@ -695,10 +695,24 @@ function manage(id) {
   )
 }
 
-function voicePackControls() {
+function voicePackControls(confirmRemoval = false) {
   const { naturalVoices, voiceInstall } = live
+  if (voiceInstall?.phase === 'removing') {
+    return '<div class="voice-pack">Removing natural voices…<progress aria-label="Removing voices"></progress></div>'
+  }
   if (naturalVoices?.length) {
-    return `<small class="row installed-voices">${icon('Check')} ${naturalVoices.length} natural voices installed · Offline</small>`
+    if (confirmRemoval) {
+      return `<div class="voice-pack">
+        <strong>Uninstall all ${naturalVoices.length} natural voices?</strong>
+        <small>This removes the offline pack from this PC and frees about 178 MB. Any selected natural voice will switch to Browser default. You can reinstall the pack later.</small>
+        <div class="row">${btn('', 'cancelRemoval', 'Cancel', 'grow')}${btn('Trash2', 'uninstallVoices', 'Uninstall', 'danger grow')}</div>
+      </div>`
+    }
+    return `<div class="voice-pack">
+      <small class="row installed-voices">${icon('Check')} ${naturalVoices.length} natural voices installed · Offline</small>
+      ${voiceInstall?.phase === 'removeFailed' ? '<small class="danger">Removal failed. Close any other StreamSuite servers and check the voice pack folder before retrying.</small>' : ''}
+      ${btn('Trash2', 'askRemoval', 'Uninstall natural voices', 'remove-voices')}
+    </div>`
   }
   if (!voiceInstall) return '<small>Restart StreamSuite after your session to enable the voice installer.</small>'
   const { phase, percent, step } = voiceInstall
@@ -731,13 +745,29 @@ function voicePackControls() {
 }
 function updateVoicePack(status) {
   live.voiceInstall = status
+  if (status.phase === 'removing') stopNatural()
   if (status.voices) live.naturalVoices = status.voices
   const hint = $('#speechHint')
   if (!modal.open || !hint) return
   hint.innerHTML = voicePackControls()
   if (status.voices) {
     const select = $('#speechVoice')
-    populateVoices(select, select.value, status.voices)
+    const reset = status.phase === 'removed' && isNatural(select.value)
+    populateVoices(select, reset ? '' : select.value, status.voices)
+  }
+}
+function showRemovalPrompt(open) {
+  $('#speechHint').innerHTML = voicePackControls(open)
+  $('#speechHint button')?.focus()
+}
+async function uninstallVoices() {
+  updateVoicePack({ phase: 'removing' })
+  try {
+    const result = await api('uninstallVoices', { confirm: true })
+    if (live.voiceInstall.phase === 'removing') updateVoicePack(result)
+  } catch (error) {
+    if (live.voiceInstall.phase === 'removing') updateVoicePack({ phase: 'removeFailed' })
+    throw error
   }
 }
 async function installVoices() {
@@ -1219,6 +1249,9 @@ async function click(a) {
     voice,
     speechSettings,
     installVoices,
+    askRemoval: () => showRemovalPrompt(true),
+    cancelRemoval: () => showRemovalPrompt(false),
+    uninstallVoices,
     testVoice,
     pause: () => pause(!paused),
     focus: () => {
