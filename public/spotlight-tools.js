@@ -24,8 +24,7 @@ export function spotlightTools({ state, preview, lookup, dialog, close, toast, b
     revision = 0,
     observer,
     pending = false
-  const config = () =>
-    spotStyle(preview() ? demoStyle || state().prefs.spotStyle : state().prefs.spotStyle)
+  const config = () => spotStyle(preview() ? demoStyle : state().prefs.spotStyle)
   function paint(next) {
     clearTimeout(timer)
     active = next
