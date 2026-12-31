@@ -1,9 +1,20 @@
 import { join } from 'node:path'
-import { browserPath, launch } from './browser.mjs'
+import { browserPaths, launch } from './browser.mjs'
+import { launchFirefox } from './firefox.mjs'
 import { sites, chatURL, inspect, submit } from './chat.mjs'
 
-export function chatWindows(refresh, exe = browserPath(), start = launch) {
-  let browser
+export function chatWindows(
+  refresh,
+  paths = browserPaths(),
+  launchers = { Firefox: launchFirefox, Chrome: launch, Edge: launch },
+) {
+  const browsers = new Map()
+  const names = [...paths.keys()]
+  function preferred(userAgent = '') {
+    if (/Firefox\//i.test(userAgent)) return 'Firefox'
+    if (/Edg\//i.test(userAgent) && paths.has('Edge')) return 'Edge'
+    return names[0]
+  }
   const windows = new Map()
   function report(w, status) {
     if (windows.get(w.c) !== w || w.status === status) return
@@ -18,11 +29,14 @@ export function chatWindows(refresh, exe = browserPath(), start = launch) {
     w.page?.close()
     refresh()
   }
-  function stopped(owner) {
-    if (owner !== browser) return
-    browser = null
-    for (const w of windows.values()) clearInterval(w.timer)
-    windows.clear()
+  function stopped(name, owner) {
+    if (owner !== browsers.get(name)) return
+    browsers.delete(name)
+    for (const w of windows.values())
+      if (w.browser === name) {
+        clearInterval(w.timer)
+        windows.delete(w.c)
+      }
     refresh()
   }
   async function poll(w) {
@@ -30,7 +44,9 @@ export function chatWindows(refresh, exe = browserPath(), start = launch) {
     w.checking = true
     const url = w.url
     try {
-      if (!(await w.page.check())) return disconnect(w.c)
+      const present = await w.page.check()
+      if (windows.get(w.c) !== w) return
+      if (!present) return disconnect(w.c)
       if (!url) return
       const status = await inspect(w.page, w.c, url)
       if (url === w.url && !w.busy) report(w, status)
@@ -40,21 +56,28 @@ export function chatWindows(refresh, exe = browserPath(), start = launch) {
       w.checking = false
     }
   }
-  async function connect(c) {
-    if (!exe) throw Error('Install Chrome or Edge for Windows to use browser sending.')
+  async function connect(c, name = names[0]) {
+    const exe = paths.get(name)
+    if (!exe) throw Error('Browser unavailable. Choose an installed sign-in browser.')
     if (!sites.has(c.platform) || c.auth) throw Error('Choose an available browser chat channel.')
-    if (windows.has(c)) return show(c)
-    const w = { c }
+    if (windows.has(c)) {
+      if (windows.get(c).browser !== name) throw Error('Disconnect the existing chat window first.')
+      return show(c)
+    }
+    const w = { c, browser: name }
     windows.set(c, w)
     report(w, 'Opening')
     try {
-      if (!browser) {
-        const owner = start(exe, join(process.env.LOCALAPPDATA, 'StreamSuite', 'ChatBrowser'), () =>
-          stopped(owner),
+      if (!browsers.has(name)) {
+        const folder = { Firefox: 'ChatFirefox', Chrome: 'ChatBrowser', Edge: 'ChatEdge' }[name]
+        const owner = launchers[name](
+          exe,
+          join(process.env.LOCALAPPDATA, 'StreamSuite', folder),
+          () => stopped(name, owner),
         )
-        browser = owner
+        browsers.set(name, owner)
       }
-      w.page = await browser.open(sites.get(c.platform))
+      w.page = await browsers.get(name).open(sites.get(c.platform))
       if (windows.get(c) !== w) return w.page.close()
       await w.page.show()
       if (windows.get(c) !== w) return
@@ -98,13 +121,15 @@ export function chatWindows(refresh, exe = browserPath(), start = launch) {
     }
   }
   return {
-    available: !!exe,
+    names,
+    preferred,
+    browser: (c) => windows.get(c)?.browser,
     status: (c) => windows.get(c)?.status,
     connect,
     show,
     navigate,
     disconnect,
     send,
-    close: () => browser?.close(),
+    close: () => Promise.all([...browsers.values()].map((browser) => browser.close())),
   }
 }

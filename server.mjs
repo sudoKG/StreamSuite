@@ -67,6 +67,7 @@ const safe = () =>
       viewers: counter.read(c).count ?? c.viewers,
       account: auth?.login,
       sender: senders.status(channel),
+      senderBrowser: senders.browser(channel),
     }
   })
 function broadcast(type, payload) {
@@ -221,7 +222,7 @@ async function tick(end = false) {
 setInterval(() => tick().catch(() => {}), 12000)
 let rates,
   rateTime = 0
-async function command(a) {
+async function command(a, userAgent) {
   const { op, id } = a
   if (op === 'installVoices') return installer.install()
   if (op === 'uninstallVoices') {
@@ -367,7 +368,7 @@ async function command(a) {
     })
   }
   const c = find(id)
-  if (op === 'openSender') return senders.connect(c)
+  if (op === 'openSender') return senders.connect(c, a.browser ?? senders.preferred(userAgent))
   if (op === 'showSender') return senders.show(c)
   if (op === 'confirmSender') return senders.navigate(c, false)
   if (op === 'signInSender') return senders.navigate(c, true)
@@ -526,7 +527,7 @@ const server = createServer(async (req, res) => {
           })
         return respond({ channel: c.name })
       }
-      return respond(await command(a))
+      return respond(await command(a, req.headers['user-agent']))
     }
     if (path === '/health') return respond({ service: 'StreamSuite', pid: process.pid })
     if (path === '/state')
@@ -534,7 +535,9 @@ const server = createServer(async (req, res) => {
         channels: safe(),
         viewerCounts: true,
         builtInReaders: true,
-        browserSending: senders.available,
+        browserSending: senders.names.length > 0,
+        senderBrowsers: senders.names,
+        preferredBrowser: senders.preferred(req.headers['user-agent']),
         naturalVoices: naturalVoices(),
         voiceInstall: installer.current(),
         prefs,

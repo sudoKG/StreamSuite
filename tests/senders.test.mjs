@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { runInNewContext } from 'node:vm'
 import { chatURL, matches, submit } from '../senders/chat.mjs'
 import { chatWindows } from '../senders/index.mjs'
-import { canSend, senderPanel } from '../public/senders.js'
+import { canSend, senderPanel, browserPicker } from '../public/senders.js'
 
 const channels = [
   { platform: 'Twitch', name: 'test1' },
@@ -113,10 +113,8 @@ test('Only explicit sign-in confirmation enables a window, and disconnect leaves
   t.after(() => {
     if (root === undefined) delete process.env.LOCALAPPDATA
   })
-  const sender = chatWindows(
-    () => {},
-    'test',
-    () => ({
+  const sender = chatWindows(() => {}, new Map([['Chrome', 'test']]), {
+    Chrome: () => ({
       open: async (url) => {
         opened = url
         return {
@@ -132,7 +130,7 @@ test('Only explicit sign-in confirmation enables a window, and disconnect leaves
         }
       },
     }),
-  )
+  })
   await sender.connect(c)
   t.after(() => sender.disconnect(c))
   assert.equal(opened, 'https://www.twitch.tv/')
@@ -145,4 +143,56 @@ test('Only explicit sign-in confirmation enables a window, and disconnect leaves
   assert.equal(stopped, true)
   assert.equal(sender.status(c), undefined)
   assert.equal(c.auth, undefined)
+})
+
+test('Browser choice follows the dashboard, stays local and never silently substitutes Chrome for Firefox', async () => {
+  const paths = new Map([
+    ['Chrome', 'chrome'],
+    ['Edge', 'edge'],
+    ['Firefox', 'firefox'],
+  ])
+  const missing = chatWindows(() => {}, new Map([['Chrome', 'chrome']]))
+  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0'
+  const calls = []
+  const stopped = {}
+  const mock = (exe, profile, close) => {
+    calls.push([exe, profile])
+    stopped[exe] = close
+    return { open: async () => ({ show() {}, close() {}, check: async () => true }), close }
+  }
+  const sender = chatWindows(() => {}, paths, { Chrome: mock, Firefox: mock, Edge: mock })
+  assert.equal(sender.preferred(ua), 'Firefox')
+  assert.equal(sender.preferred('Chrome/160.0 Edg/160.0'), 'Edge')
+  assert.equal(sender.preferred('Chrome/160.0'), 'Chrome')
+  assert.match(
+    browserPicker({ senderBrowsers: sender.names, preferredBrowser: 'Firefox' }),
+    /value="Firefox" selected/,
+  )
+  assert.match(
+    browserPicker({ senderBrowsers: sender.names, preferredBrowser: 'Firefox' }, 'Edge'),
+    /value="Edge" selected/,
+  )
+  await assert.rejects(missing.connect(channels[0], missing.preferred(ua)), /unavailable/)
+  await assert.rejects(sender.connect(channels[0], 'unknown.exe'), /unavailable/)
+  const root = process.env.LOCALAPPDATA
+  process.env.LOCALAPPDATA ||= 'test'
+  try {
+    await sender.connect(channels[0], sender.preferred(ua))
+    await sender.connect(channels[1], 'Chrome')
+    await sender.connect(channels[2], 'Firefox')
+    assert.deepEqual(
+      calls.map(([exe]) => exe),
+      ['firefox', 'chrome'],
+    )
+    assert.match(calls[0][1], /ChatFirefox$/)
+    assert.notEqual(calls[0][1], calls[1][1])
+    assert.equal(sender.browser(channels[0]), 'Firefox')
+    stopped.firefox()
+    assert.equal(sender.status(channels[0]), undefined)
+    assert.equal(sender.status(channels[2]), undefined)
+    assert.equal(sender.status(channels[1]), 'Sign in')
+  } finally {
+    await sender.close()
+    if (root === undefined) delete process.env.LOCALAPPDATA
+  }
 })

@@ -3,6 +3,19 @@ import { btn, esc, logo, icon } from './ui.js'
 export const supportsChat = (c) => ['Twitch', 'Kick', 'YouTube'].includes(c.platform)
 export const canSend = (c) => supportsChat(c) && !!(c.account || c.sender === 'Ready')
 
+export function browserPicker({ senderBrowsers, preferredBrowser }, choice) {
+  if (!senderBrowsers?.length) return ''
+  const selected = senderBrowsers.includes(choice) ? choice : preferredBrowser
+  const missing = !senderBrowsers.includes(selected)
+  return `<label>Sign-in browser
+    <select id="senderBrowser">
+      ${missing ? '<option value="" disabled selected>Choose an installed browser</option>' : ''}
+      ${senderBrowsers.map((name) => `<option value="${esc(name)}" ${name === selected ? 'selected' : ''}>${esc(name)}</option>`).join('')}
+    </select>
+    ${missing ? '<small>StreamSuite couldn’t find Firefox. Choose a browser for this window.</small>' : ''}
+  </label>`
+}
+
 export function senderPanel(c, compact = false) {
   const { id, platform, sender } = c
   const title = compact
@@ -11,7 +24,7 @@ export function senderPanel(c, compact = false) {
   const button = (op, text, glyph, style = '') => btn(glyph, op + ':' + id, text, style)
   const login = sender === 'Sign in'
   const ready = sender === 'Ready'
-  const status = ready ? 'Chat ready' : sender
+  const status = [c.senderBrowser, ready ? 'Chat ready' : sender].filter(Boolean).join(' · ')
   let body = ''
   if (c.account) body = '<small>Connected as ' + esc(c.account) + '</small>'
   else if (!sender) {

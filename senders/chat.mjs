@@ -63,6 +63,12 @@ function chat(matches, expected, platform, action, text) {
     if (read() || input.querySelector('img')) return 'Draft present'
     input.focus()
     if (document.activeElement !== input || read()) return 'Check chat'
+    // A background Firefox window can focus a contenteditable without a caret.
+    const selection = document.getSelection?.()
+    if (selection && (!selection.isCollapsed || !input.contains(selection.anchorNode))) {
+      selection.selectAllChildren(input)
+      selection.collapseToEnd()
+    }
     // Slate and Lexical implement paste in their editor models. Keep the user's
     // clipboard untouched. Plain contenteditables use the browser editing command.
     const data = new DataTransfer()

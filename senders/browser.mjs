@@ -2,18 +2,22 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-export function browserPath() {
-  if (process.platform !== 'win32' || !process.env.LOCALAPPDATA) return
+export function browserPaths() {
+  const paths = new Map()
+  if (process.platform !== 'win32' || !process.env.LOCALAPPDATA) return paths
   const roots = ['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA']
     .map((key) => process.env[key])
     .filter(Boolean)
-  for (const file of [
-    'Google/Chrome/Application/chrome.exe',
-    'Microsoft/Edge/Application/msedge.exe',
+  for (const [name, file] of [
+    ['Chrome', 'Google/Chrome/Application/chrome.exe'],
+    ['Edge', 'Microsoft/Edge/Application/msedge.exe'],
+    ['Firefox', 'Mozilla Firefox/firefox.exe'],
+    ['Firefox', 'Programs/Mozilla Firefox/firefox.exe'],
   ]) {
     const path = roots.map((base) => join(base, file)).find(existsSync)
-    if (path) return path
+    if (path && !paths.has(name)) paths.set(name, path)
   }
+  return paths
 }
 
 // Only communicate with the dedicated child browser. No listening port, default

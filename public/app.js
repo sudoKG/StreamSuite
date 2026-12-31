@@ -23,7 +23,7 @@ import { demo } from './demo.js'
 import { spotlightTools } from './spotlight-tools.js'
 import { notesTools } from './notes.js'
 import { viewerStrip } from './audience.js'
-import { supportsChat, canSend, senderPanel } from './senders.js'
+import { supportsChat, canSend, senderPanel, browserPicker } from './senders.js'
 import { enableAudio, isNatural, stopNatural, stopSpeech } from './natural.js'
 import { populateVoices, readText, speechRate, volumePercent } from './speech.js'
 const path = location.pathname,
@@ -667,7 +667,8 @@ function connectBox() {
   if (!live.browserSending || preview) return account()
   const list = live.channels.filter(supportsChat)
   dialog('Connect to send', `<div class="stack">
-    <p>Sign in directly on the platform in a separate Chrome or Edge window. No developer keys or extension needed.</p>
+    ${browserPicker(live, localStorage.senderBrowser)}
+    <p>Sign in on the platform in a separate browser profile. No developer keys or extension needed.</p>
     ${list.length ? list.map((c) => senderPanel(c, true)).join('') : '<p>Add a Twitch, YouTube or Kick channel to start sending.</p>' + btn('Plus', 'add', 'Add channel', 'primary')}
     <small>Experimental · This browser can remember your sign-in on this PC. Disconnect closes the chat window. Sign out on the site to forget the account.</small>
     <div class="row">${btn('Settings', 'account', 'Manage channels', 'grow')}${btn('Check', 'close', 'Done', 'primary grow')}</div>
@@ -709,7 +710,7 @@ function manage(id) {
        ? `<div class="stack">${
            p === 'Rumble'
              ? ''
-             : `${live.browserSending ? senderPanel(c) : '<small>Browser sending requires the latest StreamSuite server and Chrome or Edge on Windows.</small>'}
+             : `${live.browserSending ? browserPicker(live, localStorage.senderBrowser) + senderPanel(c) : '<small>Browser sending requires the latest StreamSuite server and Firefox, Chrome or Edge on Windows.</small>'}
  <details><summary>Advanced · Connect with ${p} API</summary><form id="oauthForm" data-id="${id}"><p>For moderation, stream edits and supported polls, register a web app in the <a target="_blank" rel="noreferrer" href="${{ Twitch: 'https://dev.twitch.tv/console/apps', YouTube: 'https://console.cloud.google.com/apis/credentials', Kick: 'https://kick.com/settings/developer' }[p]}">${p} developer console</a>. ${p === 'YouTube' ? 'Enable YouTube Data API v3. ' : ''}Use this redirect URL.</p><input readonly value="http://localhost:${location.port}/oauth">
  <input name="client" placeholder="Client ID" required autocomplete="off"><input name="secret" type="password" placeholder="Client secret" required autocomplete="off">
  <p>Account credentials are held in memory for this session.</p><button class="btn primary">Prepare sign-in</button></form></details>`
@@ -1233,7 +1234,11 @@ async function click(a) {
     add: switchDialog,
     account,
     connectBox,
-    openSender: () => api('openSender', { id }),
+    openSender: () => {
+      const browser = $('#senderBrowser')?.value
+      if (browser === '') return toast('Select a sign-in browser first.')
+      return api('openSender', { id, browser })
+    },
     confirmSender: () => api('confirmSender', { id }),
     disconnectSender: () => api('disconnectSender', { id }),
     showSender: () => api('showSender', { id }),
@@ -1618,6 +1623,7 @@ document.addEventListener('click', (e) => {
   if (a && !overlay) click(a).catch(fail)
 })
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'senderBrowser') localStorage.senderBrowser = e.target.value
   if (e.target.id === 'platform') hint()
   if (menu.contains(e.target) && e.target.name === 'dest') {
     targets = picked(menu)

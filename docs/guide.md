@@ -34,13 +34,13 @@ Channel names and local history survive a restart. Public readers retry automati
 ### Send chat without developer keys
 
 1. Add a Twitch, YouTube or Kick channel. Below the message box, click **Connect to send**. If you already have a destination, choose **Send to → Manage connections**.
-2. Choose **Connect with** for the platform. StreamSuite opens a separate, muted Chrome or Edge window on Windows. Sign in on the platform and check which account is active. Never paste a password, cookie or stream key into StreamSuite.
+2. Check **Sign-in browser**. Opening the dashboard in Firefox selects Firefox by default. You can choose Firefox, Chrome or Edge when installed. The dashboard remembers your selection for new connections. Choose **Connect with** for the platform. Sign in on the platform in the separate window and check which account is active. Never paste a password, cookie or stream key into StreamSuite.
 3. Back in StreamSuite, choose **I’m signed in · Open chat**. YouTube needs an active broadcast or a watch URL. If needed, use **Show window** to accept chat rules or **Account** to change the sign-in. Choose **Reopen chat** after resolving an issue.
 4. When the message box is detected, select **Done**. Keep the browser window open or minimized. In **Send to**, check the destinations before pressing Enter. Replies use an @mention. Browser sending supports plain text only. Use the platform itself for commands.
 
 **Chat ready** means the chat editor was detected. It cannot verify who is signed in or whether you have permission to post. **Submitted in browser** means the site's chat box cleared. Check the platform before retrying an uncertain delivery. Sign-in restrictions, chat modes or layout changes can prevent sending. Browser sending is experimental and leaves the public reader running.
 
-The dedicated browser profile lives under `%LOCALAPPDATA%\StreamSuite\ChatBrowser`. It can remember site sign-ins between sessions. Channels on the same platform share a sign-in. Disconnecting closes that channel’s window. Sign out on the site to end the session. Reconnect after restarting StreamSuite or changing broadcasts.
+StreamSuite keeps separate profiles in `%LOCALAPPDATA%\StreamSuite` under `ChatFirefox`, `ChatBrowser` (Chrome) and `ChatEdge`. Sign in once in the dedicated profile even if you’re already signed in elsewhere. Channels on the same platform in the same browser share a sign-in. To change browsers, disconnect the existing chat window first, then select a browser and reconnect. To end a site session, sign out on the site before disconnecting. Reconnect after restarting StreamSuite or changing broadcasts.
 
 ### Advanced API access
 
