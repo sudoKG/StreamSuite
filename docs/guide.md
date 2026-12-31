@@ -93,7 +93,17 @@ Notes live in this browser's local storage on this computer. They stay out of th
 
 Use **Overlay** for font, emote size, opacity, horizontal or stacked layout, text effects, fade time and channel visibility. Set fade to zero to retain the latest messages. The copy button beside a channel creates a source restricted to that channel. Demo messages never enter the OBS overlay. Test the preview before streaming. No OBS scene or account settings are changed by installation.
 
-Under **Settings → Read aloud**, choose chat, activity or both. Adjust **TTS volume** from 0% (muted) to 100% (default). Use **Test voice** to hear the level before you choose **Save settings**. The speaker button above chat turns reading on or off without changing the saved level. Speech depends on browser voices and may skip messages if the queue is full.
+### Text to speech
+
+Click the **down arrow beside the speaker** above chat to open **TTS settings**, or scroll to **Text to speech** in **Settings**. The speaker itself turns reading on and off.
+
+- **Read aloud** selects chat, activity or both.
+- **Voice** lists the voices your browser provides. Voices marked **Online** may send text to the voice provider. If your saved voice is unavailable, StreamSuite uses the browser default and keeps your selection for when it returns.
+- **TTS volume** ranges from 0% (muted) to 100% (default). **Speed** ranges from 0.5× to 2.0×, with 1.0× as the default.
+
+Use **Test voice** to hear the current choices, then **Save settings** to apply them to new messages. The preview interrupts any speech already playing. StreamSuite may skip messages if the speech queue is full.
+
+### Other settings
 
 **Settings** also controls dashboard appearance and optional currency conversion. Currency conversion requests daily rates from Frankfurter and leaves the original amount visible. Activity filtering applies to overlay alerts and read-aloud. Ctrl+K opens search. Scrolling up pauses the feed. Choose Resume to catch up.
 

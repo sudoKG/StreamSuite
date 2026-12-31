@@ -5,9 +5,14 @@ import { spawn } from 'node:child_process'
 import { action, irc, parseChannel, authorize } from '../providers.mjs'
 import { begin, finish } from '../oauth.mjs'
 import { readText } from '../public/speech.js'
-test('Speech honors the saved percentage, mute, and queue limit', (t) => {
+test('Speech applies voice, rate and volume with fallback, mute and queue limits', (t) => {
   const spoken = []
-  const speechSynthesis = { pending: false, speak: (msg) => spoken.push(msg.volume) }
+  const voice = { voiceURI: 'local-test', lang: 'es-MX' }
+  const speechSynthesis = {
+    pending: false,
+    getVoices: () => [voice],
+    speak: (msg) => spoken.push(msg),
+  }
   globalThis.window = { speechSynthesis }
   globalThis.SpeechSynthesisUtterance = class {}
   t.after(() => {
@@ -15,13 +20,19 @@ test('Speech honors the saved percentage, mute, and queue limit', (t) => {
     delete globalThis.SpeechSynthesisUtterance
   })
   readText('Default')
-  readText('Quiet', 23)
-  readText('Muted', 0)
-  readText('Below range', -1)
-  readText('Above range', 107)
+  readText('Quiet', { speechVolume: 23, speechVoice: voice.voiceURI, speechSpeed: 1.4 })
+  readText('Muted', { speechVolume: 0 })
+  readText('Below range', { speechVolume: -1 })
+  readText('Unavailable', { speechVolume: 107, speechSpeed: 12, speechVoice: 'missing' })
+  readText('Slow', { speechSpeed: 0 })
   speechSynthesis.pending = true
-  readText('Queue full', 50)
-  assert.deepEqual(spoken, [1, 0.23, 1])
+  readText('Queue full', { speechVolume: 50 })
+  assert.deepEqual(spoken.map((msg) => msg.volume), [1, 0.23, 1, 1])
+  assert.deepEqual(spoken.map((msg) => msg.rate), [1, 1.4, 2, 0.5])
+  assert.equal(spoken[0].voice, undefined)
+  assert.equal(spoken[1].voice, voice)
+  assert.equal(spoken[1].lang, 'es-MX')
+  assert.equal(spoken[2].voice, undefined)
 })
 test('URLs, channel handles and IRC', () => {
   assert.equal(parseChannel('YouTube', 'https://youtu.be/jfKfPfyJRdk').video, 'jfKfPfyJRdk')
@@ -109,9 +120,13 @@ test('Application, SSE, channel pairing, activity, search, bookmarks, removal an
   assert.ok(sent[0].error)
   await call({ op: 'prefs', values: { overlayHidden: [id] } })
   assert.deepEqual((await state()).prefs.overlayHidden, [id])
+  await call({ op: 'prefs', values: { speechVoice: 'local-test', speechSpeed: 1.4 } })
   for (const speechVolume of [35, 0]) {
     await call({ op: 'prefs', values: { speechVolume } })
-    assert.equal((await state()).prefs.speechVolume, speechVolume)
+    const prefs = (await state()).prefs
+    assert.equal(prefs.speechVolume, speechVolume)
+    assert.equal(prefs.speechSpeed, 1.4)
+    assert.equal(prefs.speechVoice, 'local-test')
   }
   const pin = { id: arr[0].id, c: id, started: s.started, until: 0 }
   const feature = (spotlight) => call({ op: 'prefs', values: { spotlight } })

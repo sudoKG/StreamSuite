@@ -23,7 +23,7 @@ import { demo } from './demo.js'
 import { spotlightTools } from './spotlight-tools.js'
 import { notesTools } from './notes.js'
 import { viewerStrip } from './audience.js'
-import { readText, volumePercent } from './speech.js'
+import { populateVoices, readText, speechRate, volumePercent } from './speech.js'
 const path = location.pathname,
   params = new URLSearchParams(location.search),
   overlay = path === '/overlay',
@@ -261,7 +261,10 @@ function bar() {
  <div class="grow"></div>
  ${ib('Search', 'search', 'Search 30 days of chat', search ? 'on' : '')}
  ${ib(paused ? 'Play' : 'Pause', 'pause', paused ? 'Resume chat' : 'Pause chat', paused ? 'on' : '')}
- ${ib(speechOn ? 'Volume2' : 'VolumeX', 'voice', speechOn ? 'Stop reading aloud' : 'Read aloud', speechOn ? 'on' : '')}
+ <div class="speech-tools">
+   ${ib(speechOn ? 'Volume2' : 'VolumeX', 'voice', speechOn ? 'Stop reading aloud' : 'Read aloud', speechOn ? 'on' : '')}
+   ${ib('ChevronDown', 'speechSettings', 'TTS settings', 'speech-arrow')}
+ </div>
  <div class="divider"></div>${ib('ExternalLink', 'pop', 'Pop out chat', 'wide')}${ib(body.classList.contains('focus') ? 'Minimize' : 'Maximize', 'focus', 'Focus chat', 'wide')}${!dock ? ib('Activity', 'right', 'Activity', 'narrow') : ''}${ib('Ellipsis', 'more', 'More tools', 'mobile')}`
   $('#activityBar').innerHTML =
     `${icon('Activity')}<h2 class="grow">Activity</h2>${ib('ListFilter', 'filter', 'Filter activity', prefs.hidden?.length || prefs.byPlatform?.length || prefs.hidePlatforms?.length ? 'on' : '')}${activityOnly ? '' : ib('ExternalLink', 'popactivity', 'Pop out activity')}${activityOnly ? '' : ib('X', 'closeSide', 'Close activity', 'narrow')}`
@@ -691,8 +694,35 @@ function manage(id) {
   )
 }
 
-function settings() {
+function speechControls() {
   const volume = volumePercent(prefs.speechVolume)
+  const speed = speechRate(prefs.speechSpeed).toFixed(1)
+  return `<div class="stack speech-controls">
+    <label>Read aloud<select name="speak">${options(['Chat', 'Activity', 'Both'], prefs.speak)}</select></label>
+    <label>Voice<select id="speechVoice" name="speechVoice"></select></label>
+    <div>
+      <div class="row"><label class="grow" for="speechVolume">TTS volume</label><output for="speechVolume">${volume}%</output></div>
+      <input type="range" id="speechVolume" name="speechVolume" min="0" max="100" value="${volume}" aria-valuetext="${volume}%">
+    </div>
+    <div>
+      <div class="row"><label class="grow" for="speechSpeed">Speed</label><output for="speechSpeed">${speed}×</output></div>
+      <input type="range" id="speechSpeed" name="speechSpeed" min="0.5" max="2" step="0.1" value="${speed}" aria-valuetext="${speed}×">
+    </div>
+    ${btn('Volume2', 'testVoice', 'Test voice')}
+  </div>`
+}
+function speechSettings() {
+  dialog('TTS settings', `<form id="speechForm">${speechControls()}<button class="btn primary">Save settings</button></form>`)
+  populateVoices($('#speechVoice'), prefs.speechVoice)
+}
+if (!overlay && window.speechSynthesis) {
+  window.speechSynthesis.addEventListener('voiceschanged', () => {
+    const select = $('#speechVoice')
+    if (modal.open && select) populateVoices(select)
+  })
+  if (prefs.speechVoice) window.speechSynthesis.getVoices()
+}
+function settings() {
   dialog(
     'Settings',
     `<form id="settingsForm">
@@ -702,17 +732,11 @@ function settings() {
  ${tick('avatars', 'Show avatars', prefs.avatars !== false)}
  ${tick('badges', 'Show badges', prefs.badges !== false)}
  ${tick('time', 'Show timestamps', prefs.time !== false)}
- <hr><label>Read aloud<select name="speak">${options(['Chat', 'Activity', 'Both'], prefs.speak)}</select></label>
- <div class="row">
-   <div class="grow">
-     <div class="row"><label class="grow" for="speechVolume">TTS volume</label><output for="speechVolume" id="volumeLevel">${volume}%</output></div>
-     <input type="range" id="speechVolume" name="speechVolume" min="0" max="100" value="${volume}" aria-valuetext="${volume}%">
-   </div>
-   ${btn('Volume2', 'testVoice', 'Test voice')}
- </div>
+ <hr><h3>Text to speech</h3>${speechControls()}<hr>
  <label>Supporter currency<select name="currency">${options(['Original', 'USD', 'CAD', 'EUR', 'GBP', 'AUD', 'JPY', 'INR', 'BRL', 'MXN', 'CHF', 'KRW'], prefs.currency)}</select></label>
  <p>Conversions use approximate daily rates from Frankfurter. History is stored on this computer for 30 days.</p><button class="btn primary">Save settings</button></form>`,
   )
+  populateVoices($('#speechVoice'), prefs.speechVoice)
 }
 function filter() {
   dialog(
@@ -976,14 +1000,23 @@ function speak(m) {
     (!m.event && prefs.speak === 'Activity')
   )
     return
-  readText(m.name + ' ' + (m.event ? m.detail + ' ' : '') + (m.text || ''), prefs.speechVolume)
+  readText(m.name + ' ' + (m.event ? m.detail + ' ' : '') + (m.text || ''), prefs)
+}
+function speechValues(form) {
+  const fields = form.elements
+  return {
+    speak: fields.speak.value,
+    speechVolume: volumePercent(fields.speechVolume.valueAsNumber),
+    speechSpeed: speechRate(fields.speechSpeed.valueAsNumber),
+    speechVoice: fields.speechVoice.value,
+  }
 }
 function testVoice() {
   if (!window.speechSynthesis) return toast('Read aloud is unavailable in this browser')
-  const volume = $('#speechVolume').valueAsNumber
-  if (!volume) return toast('TTS is muted. Raise the volume to test the voice.')
+  const values = speechValues($('#speechVoice').form)
+  if (!values.speechVolume) return toast('TTS is muted. Raise the volume to test the voice.')
   window.speechSynthesis.cancel()
-  readText('This is your StreamSuite voice volume.', volume)
+  readText('Welcome to StreamSuite. This is how your chat will sound.', values)
 }
 function voice() {
   if (!window.speechSynthesis) return toast('Read aloud is unavailable in this browser')
@@ -1112,6 +1145,7 @@ async function click(a) {
           row('FlaskConical', 'mode', 'Session'),
       ),
     voice,
+    speechSettings,
     testVoice,
     pause: () => pause(!paused),
     focus: () => {
@@ -1276,14 +1310,16 @@ async function submit(f) {
     case 'profileForm':
       values = { name: o.name.trim(), avatar: Number(o.avatar) }
       break
+    case 'speechForm':
+      values = speechValues(f)
+      break
     case 'settingsForm':
       values = {
         theme: o.theme,
         font: o.font,
         size: +o.size,
         weight: +o.weight,
-        speak: o.speak,
-        speechVolume: volumePercent(+o.speechVolume),
+        ...speechValues(f),
         currency: o.currency === 'Original' ? '' : o.currency,
         ...Object.fromEntries(['compact', 'avatars', 'badges', 'time'].map((k) => [k, check(k)])),
       }
@@ -1436,9 +1472,10 @@ document.addEventListener('change', (e) => {
 })
 document.addEventListener('input', (e) => {
   const f = e.target
-  if (f.id === 'speechVolume') {
-    $('#volumeLevel').value = f.value + '%'
-    f.setAttribute('aria-valuetext', f.value + '%')
+  if (f.id === 'speechVolume' || f.id === 'speechSpeed') {
+    const label = f.id === 'speechVolume' ? f.value + '%' : f.valueAsNumber.toFixed(1) + '×'
+    $('output[for="' + f.id + '"]').value = label
+    f.setAttribute('aria-valuetext', label)
     $('#err').textContent = ''
   }
   if (f.id === 'draft') {
