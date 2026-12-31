@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "StreamSuite • Local chat reader",
+  "version": "1.0.1",
+  "description": "Pair a selected live chat tab with StreamSuite on this computer.",
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "action": { "default_popup": "popup.html", "default_title": "StreamSuite chat" },
+  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
+  "browser_specific_settings": {
+    "gecko": { "id": "streamsuite-local@streamsuite.invalid", "strict_min_version": "121.0" }
+  }
+}

@@ -1,0 +1,229 @@
+@font-face {
+  font-family: SpotInter;
+  src: url(/inter.woff2);
+  font-weight: 100 900;
+  font-display: swap;
+}
+.spot-output {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+.spot-output .spot-frame {
+  width: calc(100vw - 48px);
+  height: calc(100vh - 48px);
+  margin: 24px;
+}
+.spot-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.spot-card {
+  font:
+    540 30px/1.32 SpotInter,
+    Arial,
+    sans-serif;
+  width: 100%;
+  max-width: 920px;
+  box-sizing: border-box;
+  padding: 0.78em 1.12em 0.9em;
+  border-radius: 0.72em;
+  background: #121419f7;
+  color: #f9faff;
+  border-left: 0.21em solid var(--spot-accent);
+  box-shadow:
+    0 0.23em 0.58em #0004,
+    inset 0 0 0 1px #ffffff1f;
+  letter-spacing: -0.018em;
+}
+.spot-by {
+  display: flex;
+  gap: 0.48em;
+  align-items: center;
+  font-size: 0.77em;
+  line-height: 1.25;
+  margin-bottom: 0.42em;
+  color: var(--spot-accent);
+}
+.spot-by strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 740;
+}
+.spot-by .brand {
+  width: 1.13em;
+  height: 1.13em;
+  flex: none;
+}
+.spot-quote {
+  width: 1.22em;
+  height: 0.86em;
+  opacity: 0.68;
+  margin-left: auto;
+  flex: none;
+}
+.spot-words {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.spot-card[data-theme='Paper'] {
+  background: #fbfbff;
+  color: #101217;
+  box-shadow: 0 0.2em 0.55em #0004;
+}
+.spot-card[data-theme='Paper'] .spot-by {
+  color: color-mix(in srgb, var(--spot-accent) 50%, #000);
+}
+.spot-card[data-theme='Glass'] {
+  background: linear-gradient(112deg, #101326da, #13151bb0);
+  text-shadow: 0 2px 4px #000a;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spot-output .spot-card {
+    animation: spot-enter 0.28s cubic-bezier(0.18, 0.82, 0.32, 1) both;
+  }
+}
+@keyframes spot-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+#spotBar:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  padding: 8px 17px;
+  background: color-mix(in srgb, var(--green) 7%, var(--side));
+  border-bottom: 1px solid var(--border);
+  box-shadow: inset 3px 0 var(--green);
+}
+#spotBar .spot-summary {
+  display: block;
+  min-width: 0;
+  text-align: left;
+  flex: 1;
+  font-size: 13px;
+  border-radius: 5px;
+}
+.spot-summary > span {
+  display: block;
+  line-height: 1.5;
+}
+.spot-summary .accent {
+  font-size: 12px;
+  font-weight: 660;
+}
+#spotBar .btn {
+  height: 31px;
+  font-size: 13px;
+  padding: 0 9px;
+}
+#spotBar small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.message.spot-active {
+  box-shadow: inset 3px 0 var(--green);
+  background: color-mix(in srgb, var(--green) 6%, transparent);
+}
+.message.spot-active .by .spot-marker {
+  display: inline-flex;
+  color: var(--green);
+}
+.spot-marker .icon {
+  width: 14px;
+  height: 14px;
+}
+.spot-marker {
+  display: none;
+}
+.actions [data-a^='pin:']:hover,
+.message.spot-active .actions [data-a^='pin:'] {
+  background: var(--tint);
+  color: var(--green);
+}
+.spot-stage {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 10/3;
+  border-radius: 10px;
+  background: repeating-conic-gradient(#32353e 0 25%, #292c34 0 50%) 0/24px 24px;
+  box-shadow: inset 0 0 0 1px #ffffff12;
+}
+.spot-stage .spot-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 752px;
+  height: 192px;
+  transform: translate(-50%, -50%) scale(var(--scale, 0.5));
+}
+#spotForm {
+  gap: 12px;
+}
+#spotForm .row label {
+  flex: 1;
+  min-width: 0;
+}
+#spotForm input[type='color'] {
+  padding: 4px;
+  height: 41px;
+  cursor: pointer;
+}
+#spotForm .spot-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+#spotForm .spot-caption {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#spotForm .spot-buttons {
+  flex-wrap: wrap;
+}
+#spotForm .spot-buttons button {
+  flex: 1;
+}
+#spotForm #spotURL {
+  font-size: 13px;
+}
+#spotForm .spot-setup {
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 480px) {
+  #spotBar:not([hidden]) {
+    gap: 6px;
+    padding-inline: 9px;
+  }
+  #spotBar > .icon {
+    display: none;
+  }
+  #spotForm .row {
+    gap: 6px;
+  }
+}
+@media (hover: none) {
+  .message .actions {
+    display: flex;
+    position: static;
+    background: none;
+    border: 0;
+    padding: 0;
+  }
+  .message .actions .ib:not([data-a^='pin:'], [data-a^='actions:']) {
+    display: none;
+  }
+}

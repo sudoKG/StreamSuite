@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>StreamSuite • Multichat</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/spotlight.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="top"></header>
+      <aside id="left"></aside>
+      <main>
+        <section id="bar"></section>
+        <section id="audience" aria-label="Live viewers across all channels"></section>
+        <section id="spotBar" aria-label="Spotlight" hidden></section>
+        <section id="extras"></section>
+        <div id="feed" tabindex="0" role="log" aria-label="Messages"></div>
+        <div id="jump"></div>
+        <section id="compose"></section>
+      </main>
+      <aside id="right">
+        <section id="activityBar"></section>
+        <div id="activity"></div>
+      </aside>
+    </div>
+    <div id="shade"></div>
+    <dialog id="modal"></dialog>
+    <div id="menu" hidden></div>
+    <div id="toast" role="status"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

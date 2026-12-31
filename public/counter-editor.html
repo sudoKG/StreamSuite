@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Viewer counter • StreamSuite</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/counter.css" />
+    <link rel="stylesheet" href="/counter-editor.css" />
+    <script type="module" src="/counter-editor.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap line">
+        <a
+          class="brandlink line"
+          aria-label="StreamSuite"
+          title="StreamSuite"
+          href="http://127.0.0.1:4788/chat"
+          ><img src="/mark.svg" width="31" alt="" /><strong>StreamSuite</strong></a
+        >
+        <span class="divider"></span>
+        <nav class="workspace-switch" aria-label="Workspace">
+          <a class="chat" href="http://127.0.0.1:4788/chat"><i data-icon="MessagesSquare"></i>Chat</a>
+          <h1 aria-current="page" aria-label="Viewer counter">
+            <i data-icon="Eye"></i><span class="long-label">Viewer counter</span
+            ><span class="short-label">Counter</span>
+          </h1>
+        </nav>
+        <span class="grow"></span>
+        <button id="undo" disabled>Discard</button
+        ><button class="primary" id="apply" disabled><i data-icon="Check"></i>Apply to OBS</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="left">
+        <div class="surface preview">
+          <div class="line subhead">
+            <h2 class="grow">Live preview</h2>
+            <button id="sample" aria-pressed="false" title="Preview with sample numbers only">
+              Sample data
+            </button>
+            <div class="line smallgroup" id="scene">
+              <button
+                aria-label="Landscape"
+                title="Landscape"
+                data-scene="landscape"
+                aria-pressed="true"
+              >
+                <i data-icon="Image"></i>
+              </button>
+              <button aria-label="Transparency grid" title="Transparency grid" data-scene="grid">
+                <i data-icon="LayoutDashboard"></i>
+              </button>
+              <button aria-label="Solid dark" title="Solid dark" data-scene="solid">
+                <span class="square"></span>
+              </button>
+            </div>
+          </div>
+          <div class="stage" data-scene="landscape">
+            <canvas width="400" height="225"></canvas>
+            <div class="display" id="preview"></div>
+            <span id="hidden" hidden>Hidden at zero viewers</span>
+          </div>
+          <div class="source">
+            <div class="line">
+              <h3 class="grow">OBS browser source</h3>
+              <span class="dim" id="dimensions">480 × 120 px</span>
+            </div>
+            <div class="line url">
+              <input readonly id="url" aria-label="OBS browser source URL" /><a
+                class="open"
+                target="_blank"
+                rel="noopener"
+                title="Open overlay"
+                aria-label="Open overlay"
+                id="open"
+                ><i data-icon="ExternalLink"></i></a
+              ><button id="copy"><i data-icon="Copy"></i><span>Copy URL</span></button>
+            </div>
+          </div>
+        </div>
+        <div class="surface channels">
+          <div class="line subhead">
+            <h2>Channels</h2>
+            <span id="total" class="dim grow"></span
+            ><button id="refresh" class="quiet"><i data-icon="RefreshCw"></i>Refresh</button>
+          </div>
+          <div id="sources"></div>
+          <div class="line foot">
+            <span class="grow" id="summary"></span
+            ><a href="http://127.0.0.1:4788/chat?live">Manage in StreamSuite</a>
+          </div>
+        </div>
+      </section>
+      <section class="surface controls">
+        <div class="line subhead">
+          <h2 class="grow">Appearance</h2>
+          <button id="reset" class="quiet"><i data-icon="Undo2"></i>Reset</button>
+        </div>
+        <div class="group">
+          <h3>Presets</h3>
+          <div id="themes"></div>
+        </div>
+        <div class="group" id="layout"></div>
+        <div class="group" id="type"></div>
+        <div class="group" id="effect"></div>
+      </section>
+    </main>
+    <div role="status" id="toast" hidden></div>
+  </body>
+</html>

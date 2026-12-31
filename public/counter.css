@@ -1,0 +1,171 @@
+body.overlay {
+  background: transparent;
+  margin: 0;
+  overflow: hidden;
+}
+.display {
+  width: 480px;
+  height: 120px;
+  max-width: 100%;
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+.badge {
+  font-family: 'Segoe UI', Arial, sans-serif;
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 25px 14px;
+  border-radius: 21px;
+  background: rgba(13, 14, 20, 0.94);
+  color: #fff;
+  white-space: nowrap;
+  line-height: 1;
+}
+.badge strong {
+  font-family: var(--face), Arial, sans-serif;
+  font-weight: 750;
+  font-size: 52px;
+  letter-spacing: -2px;
+}
+.badge svg {
+  width: 43px;
+  height: 43px;
+  color: var(--accent);
+  margin-top: 3px;
+}
+.badge span {
+  font-size: 18px;
+  letter-spacing: 1.9px;
+  font-weight: 700;
+  color: var(--caption);
+  white-space: pre;
+  margin-top: 6px;
+}
+.badge.transparent {
+  background: none;
+  box-shadow: none;
+}
+.badge[data-format='compact'] span,
+.badge[data-format='number'] span {
+  display: none;
+}
+
+.badge[data-shadow='soft']:not(.transparent) {
+  box-shadow:
+    0 5px 15px #0003,
+    inset 0 0 0 1.5px #ffffff22;
+}
+.badge.transparent[data-shadow='soft'] {
+  filter: drop-shadow(0 2px 3px #000d);
+}
+.badge[data-shadow='glow'] {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 65%, transparent));
+}
+.badge[data-shadow='glow'] strong {
+  text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.badge[data-shadow='outline'] {
+  text-shadow:
+    2px 0 #000,
+    -2px 0 #000,
+    0 2px #000,
+    0 -2px #000,
+    1px 1px #000,
+    -1px -1px #000,
+    1px -1px #000,
+    -1px 1px #000;
+}
+.badge[data-shadow='outline'] svg {
+  filter: drop-shadow(0 2px 1px #000);
+}
+.badge[data-font='impact'] strong {
+  letter-spacing: 0;
+  font-weight: 400;
+}
+.badge[data-font='mono'] strong {
+  letter-spacing: -1px;
+}
+.badge:not([data-font='classic']) span {
+  font-family: var(--face), sans-serif;
+  font-weight: 600;
+  letter-spacing: 1.3px;
+}
+body.overlay .display {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+.badge {
+  box-sizing: border-box;
+  transform-origin: center;
+}
+.badge .split {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.badge .part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font:
+    700 24px/1 var(--face),
+    Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.badge .brand {
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  color: inherit;
+}
+.badge[data-direction='column'] .split {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.badge[data-layout='platforms'] .part {
+  font-size: 34px;
+}
+.badge[data-layout='platforms'] .brand {
+  width: 32px;
+  height: 32px;
+}
+.badge[data-layout='total'] .split {
+  display: none;
+}
+.badge[data-layout='both'] strong {
+  font-size: 45px;
+}
+.display {
+  grid-template-rows: minmax(0, 1fr);
+  justify-items: center;
+}
+.badge[data-layout='both'] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.badge[data-layout='both'] .split {
+  justify-content: center;
+}
+.badge .overall {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.badge[data-format='number'] .overall svg,
+.badge[data-icon='none'] .overall svg {
+  display: none;
+}
+.badge[data-format='number'] .overall,
+.badge[data-icon='none'][data-format='compact'] .overall {
+  gap: 0;
+}
+.badge[data-layout='platforms'] > .overall {
+  display: none;
+}
