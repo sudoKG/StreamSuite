@@ -4,6 +4,25 @@ import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import { action, irc, parseChannel, authorize } from '../providers.mjs'
 import { begin, finish } from '../oauth.mjs'
+import { readText } from '../public/speech.js'
+test('Speech honors the saved percentage, mute, and queue limit', (t) => {
+  const spoken = []
+  const speechSynthesis = { pending: false, speak: (msg) => spoken.push(msg.volume) }
+  globalThis.window = { speechSynthesis }
+  globalThis.SpeechSynthesisUtterance = class {}
+  t.after(() => {
+    delete globalThis.window
+    delete globalThis.SpeechSynthesisUtterance
+  })
+  readText('Default')
+  readText('Quiet', 23)
+  readText('Muted', 0)
+  readText('Below range', -1)
+  readText('Above range', 107)
+  speechSynthesis.pending = true
+  readText('Queue full', 50)
+  assert.deepEqual(spoken, [1, 0.23, 1])
+})
 test('URLs, channel handles and IRC', () => {
   assert.equal(parseChannel('YouTube', 'https://youtu.be/jfKfPfyJRdk').video, 'jfKfPfyJRdk')
   assert.equal(parseChannel('TikTok', '@example').name, 'example')
@@ -43,6 +62,7 @@ test('Application, SSE, channel pairing, activity, search, bookmarks, removal an
     '/overlay',
     '/activity',
     '/app.js',
+    '/speech.js',
     '/spotlight.html',
     '/spotlight-overlay.js',
     '/spotlight.js',
@@ -89,6 +109,10 @@ test('Application, SSE, channel pairing, activity, search, bookmarks, removal an
   assert.ok(sent[0].error)
   await call({ op: 'prefs', values: { overlayHidden: [id] } })
   assert.deepEqual((await state()).prefs.overlayHidden, [id])
+  for (const speechVolume of [35, 0]) {
+    await call({ op: 'prefs', values: { speechVolume } })
+    assert.equal((await state()).prefs.speechVolume, speechVolume)
+  }
   const pin = { id: arr[0].id, c: id, started: s.started, until: 0 }
   const feature = (spotlight) => call({ op: 'prefs', values: { spotlight } })
   await assert.rejects(feature({ ...pin, started: s.started - 1 }))

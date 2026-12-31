@@ -23,6 +23,7 @@ import { demo } from './demo.js'
 import { spotlightTools } from './spotlight-tools.js'
 import { notesTools } from './notes.js'
 import { viewerStrip } from './audience.js'
+import { readText, volumePercent } from './speech.js'
 const path = location.pathname,
   params = new URLSearchParams(location.search),
   overlay = path === '/overlay',
@@ -691,6 +692,7 @@ function manage(id) {
 }
 
 function settings() {
+  const volume = volumePercent(prefs.speechVolume)
   dialog(
     'Settings',
     `<form id="settingsForm">
@@ -701,6 +703,13 @@ function settings() {
  ${tick('badges', 'Show badges', prefs.badges !== false)}
  ${tick('time', 'Show timestamps', prefs.time !== false)}
  <hr><label>Read aloud<select name="speak">${options(['Chat', 'Activity', 'Both'], prefs.speak)}</select></label>
+ <div class="row">
+   <div class="grow">
+     <div class="row"><label class="grow" for="speechVolume">TTS volume</label><output for="speechVolume" id="volumeLevel">${volume}%</output></div>
+     <input type="range" id="speechVolume" name="speechVolume" min="0" max="100" value="${volume}" aria-valuetext="${volume}%">
+   </div>
+   ${btn('Volume2', 'testVoice', 'Test voice')}
+ </div>
  <label>Supporter currency<select name="currency">${options(['Original', 'USD', 'CAD', 'EUR', 'GBP', 'AUD', 'JPY', 'INR', 'BRL', 'MXN', 'CHF', 'KRW'], prefs.currency)}</select></label>
  <p>Conversions use approximate daily rates from Frankfurter. History is stored on this computer for 30 days.</p><button class="btn primary">Save settings</button></form>`,
   )
@@ -967,10 +976,14 @@ function speak(m) {
     (!m.event && prefs.speak === 'Activity')
   )
     return
-  if (window.speechSynthesis.pending) return
-  window.speechSynthesis.speak(
-    new SpeechSynthesisUtterance(m.name + ' ' + (m.event ? m.detail + ' ' : '') + (m.text || '')),
-  )
+  readText(m.name + ' ' + (m.event ? m.detail + ' ' : '') + (m.text || ''), prefs.speechVolume)
+}
+function testVoice() {
+  if (!window.speechSynthesis) return toast('Read aloud is unavailable in this browser')
+  const volume = $('#speechVolume').valueAsNumber
+  if (!volume) return toast('TTS is muted. Raise the volume to test the voice.')
+  window.speechSynthesis.cancel()
+  readText('This is your StreamSuite voice volume.', volume)
 }
 function voice() {
   if (!window.speechSynthesis) return toast('Read aloud is unavailable in this browser')
@@ -978,7 +991,11 @@ function voice() {
   bar()
   if (!speechOn) window.speechSynthesis.cancel()
   else {
-    toast('Read aloud on · ' + (prefs.speak || 'Chat'))
+    toast(
+      volumePercent(prefs.speechVolume)
+        ? 'Read aloud on · ' + (prefs.speak || 'Chat')
+        : 'TTS is muted in Settings',
+    )
     if (preview) speak(prefs.speak === 'Activity' ? sample.activity.at(-1) : messages().at(-1))
   }
 }
@@ -1095,6 +1112,7 @@ async function click(a) {
           row('FlaskConical', 'mode', 'Session'),
       ),
     voice,
+    testVoice,
     pause: () => pause(!paused),
     focus: () => {
       body.classList.toggle('focus')
@@ -1265,6 +1283,7 @@ async function submit(f) {
         size: +o.size,
         weight: +o.weight,
         speak: o.speak,
+        speechVolume: volumePercent(+o.speechVolume),
         currency: o.currency === 'Original' ? '' : o.currency,
         ...Object.fromEntries(['compact', 'avatars', 'badges', 'time'].map((k) => [k, check(k)])),
       }
@@ -1417,6 +1436,11 @@ document.addEventListener('change', (e) => {
 })
 document.addEventListener('input', (e) => {
   const f = e.target
+  if (f.id === 'speechVolume') {
+    $('#volumeLevel').value = f.value + '%'
+    f.setAttribute('aria-valuetext', f.value + '%')
+    $('#err').textContent = ''
+  }
   if (f.id === 'draft') {
     f.style.height = 'auto'
     f.style.height = f.scrollHeight + 'px'
@@ -1507,6 +1531,7 @@ source.onmessage = (e) => {
     const regular = ({ spotlight, spotStyle, ...rest }) => JSON.stringify(rest)
     const spotOnly = regular(prefs) === regular(p)
     prefs = live.prefs = p
+    if (!spotOnly && !overlay && p.speechVolume === 0) window.speechSynthesis?.cancel()
     if (spotOnly) {
       if (!overlay && !activityOnly && !preview) spot.sync()
       return

@@ -93,7 +93,9 @@ Notes live in this browser's local storage on this computer. They stay out of th
 
 Use **Overlay** for font, emote size, opacity, horizontal or stacked layout, text effects, fade time and channel visibility. Set fade to zero to retain the latest messages. The copy button beside a channel creates a source restricted to that channel. Demo messages never enter the OBS overlay. Test the preview before streaming. No OBS scene or account settings are changed by installation.
 
-**Settings** changes dashboard appearance, speech content and optional currency conversion. The speaker button turns speech on for new arrivals. Speech depends on browser voices and may skip messages if the queue is full. Currency conversion requests daily rates from Frankfurter and leaves the original amount visible. Activity filtering applies to overlay alerts and read-aloud. Ctrl+K opens search. Scrolling up pauses the feed. Choose Resume to catch up.
+Under **Settings → Read aloud**, choose chat, activity or both. Adjust **TTS volume** from 0% (muted) to 100% (default). Use **Test voice** to hear the level before you choose **Save settings**. The speaker button above chat turns reading on or off without changing the saved level. Speech depends on browser voices and may skip messages if the queue is full.
+
+**Settings** also controls dashboard appearance and optional currency conversion. Currency conversion requests daily rates from Frankfurter and leaves the original amount visible. Activity filtering applies to overlay alerts and read-aloud. Ctrl+K opens search. Scrolling up pauses the feed. Choose Resume to catch up.
 
 ## Troubleshooting
 
