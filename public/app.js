@@ -23,6 +23,7 @@ import { demo } from './demo.js'
 import { spotlightTools } from './spotlight-tools.js'
 import { notesTools } from './notes.js'
 import { viewerStrip } from './audience.js'
+import { clearDisplay, earlier, splitFeed } from './chat-display.js'
 import { supportsChat, canSend, senderPanel, browserPicker, firefoxShortcuts } from './senders.js'
 import { enableAudio, isNatural, stopNatural, stopSpeech } from './natural.js'
 import { populateVoices, readText, speechRate, volumePercent } from './speech.js'
@@ -75,6 +76,8 @@ const data = () => (preview ? sample : live),
   channel = (id) => chans().find((c) => c.id === id)
 const current = () => channel(view)
 const messages = () => data().messages
+const cleared = () => preview ? sample.chatCleared : prefs.chatCleared
+const chatView = () => !search && (view === 'all' || !!current())
 let companionCounts = new Map()
 const withViewers = () =>
   preview || !companionCounts.size
@@ -264,6 +267,7 @@ function bar() {
  ${c ? ib('Settings', 'manage:' + c.id, 'Manage channel') : ''}
  ${!c && view === 'all' ? ib('UsersRound', 'chatters', 'Chatters', 'people') : ''}
  <div class="grow"></div>
+ ${chatView() && chans().length ? `<button class="ib clear-chat" data-a="clearChat" aria-label="Clear chat" title="Clear ${c ? 'this channel' : 'all chats'} from the display and OBS. Scroll up for history.">${icon('Eraser')}<span>Clear chat</span></button>` : ''}
  ${ib('Search', 'search', 'Search 30 days of chat', search ? 'on' : '')}
  ${ib(paused ? 'Play' : 'Pause', 'pause', paused ? 'Resume chat' : 'Pause chat', paused ? 'on' : '')}
  <div class="speech-tools">
@@ -332,13 +336,48 @@ function filtered() {
 function bottom() {
   feed.scrollTop = feed.scrollHeight
 }
+function resetScrollback(before, after) {
+  if (!chatView()) return
+  const changed = current()
+    ? before?.all !== after?.all || before?.[view] !== after?.[view]
+    : JSON.stringify(before) !== JSON.stringify(after)
+  if (!changed) return
+  paused = false
+  backlog = 0
+  if (reply && earlier(reply, after)) reply = null
+}
+async function clearChat() {
+  if (!chatView()) return
+  const id = current()?.id
+  const chatCleared = clearDisplay(cleared(), id)
+  if (preview) {
+    resetScrollback(cleared(), chatCleared)
+    sample.chatCleared = chatCleared
+    persist()
+    draw()
+  } else {
+    await api('prefs', { values: { chatCleared } })
+  }
+  toast((id ? 'Channel display cleared' : 'Chat display cleared') + ' · Scroll up for history')
+}
+function showHistory() {
+  if (!feed.querySelector('.earlier-chat')) return
+  pause(true)
+  feed.scrollTop = Math.max(0, feed.scrollHeight - feed.clientHeight * 1.8)
+}
 let batch = false
 function drawFeed(force = true) {
   if (overlay) return drawOverlay()
   if (paused && !force) return
   const pos = feed.scrollTop
   const arr = filtered()
-  feed.innerHTML =
+  const { history, current: fresh } = splitFeed(arr, chatView() ? cleared() : null)
+  if (history.length) {
+    const hint = `<button class="chat-history-hint" data-a="showHistory">${icon('ArrowUp')}Scroll up for earlier messages</button>`
+    feed.innerHTML =
+      `<div class="earlier-chat">${history.map(m => message(m)).join('')}<div class="chat-boundary">Earlier messages</div></div>` +
+      `<div class="current-chat">${fresh.length ? fresh.map(m => message(m)).join('') : hint}</div>`
+  } else feed.innerHTML =
     arr.map((m) => message(m)).join('') ||
     (!chans().length
       ? empty(
@@ -373,18 +412,22 @@ function append() {
     batch = false
     if (overlay) return drawOverlay()
     if (paused || results) return
+    const target = feed.querySelector('.current-chat') || feed
     const arr = filtered(),
-      last = feed.lastElementChild?.dataset.mid
+      last = target.lastElementChild?.dataset.mid
     const index = arr.findLastIndex((m) => m.id === last)
     if (index < 0) return drawFeed()
-    feed.insertAdjacentHTML(
-      'beforeend',
-      arr
-        .slice(index + 1)
-        .map((m) => message(m))
-        .join(''),
-    )
-    while (feed.children.length > 800) feed.firstChild.remove()
+    const incoming = arr.slice(index + 1)
+    if (chatView() && incoming.some(m => earlier(m, cleared()))) return drawFeed()
+    target.insertAdjacentHTML('beforeend', incoming.map(m => message(m)).join(''))
+    const history = feed.querySelector('.earlier-chat')
+    if (history && target.children.length + history.children.length - 1 > arr.length) {
+      const kept = new Set(arr.map(m => m.id))
+      for (const row of feed.querySelectorAll('[data-mid]'))
+        if (!kept.has(row.dataset.mid)) row.remove()
+      if (!history.querySelector('[data-mid]')) return drawFeed()
+    }
+    while (target.children.length > 800) target.firstElementChild.remove()
     bottom()
   })
 }
@@ -487,7 +530,7 @@ function fontFamily(font) {
 function onAir(m) {
   const only = params.get('channel')
   return (
-    channel(m.c) &&
+    channel(m.c) && !earlier(m, prefs.chatCleared) &&
     (only ? m.c === only : !prefs.overlayHidden?.includes(m.c)) &&
     (!prefs.fade || Date.now() - m.t < prefs.fade * 1000)
   )
@@ -1344,6 +1387,8 @@ async function click(a) {
     cancelRemoval: () => showRemovalPrompt(false),
     uninstallVoices,
     testVoice,
+    clearChat,
+    showHistory,
     pause: () => pause(!paused),
     focus: () => {
       body.classList.toggle('focus')
@@ -1748,9 +1793,21 @@ feed.addEventListener(
   },
   { passive: true },
 )
+if (!overlay && !activityOnly) {
+  // Keep earlier messages out of view when the composer or chat dock resizes.
+  new ResizeObserver(() => {
+    if (!paused && feed.querySelector('.current-chat')) bottom()
+  }).observe(feed)
+  feed.addEventListener('scroll', () => {
+    if (!paused && feed.querySelector('.earlier-chat') &&
+        feed.scrollTop + feed.clientHeight < feed.scrollHeight - 2) pause(true)
+  }, { passive: true })
+}
 window.addEventListener('storage', (e) => {
   if (preview && e.key === 'demoState') {
-    Object.assign(sample, JSON.parse(e.newValue))
+    const next = JSON.parse(e.newValue)
+    resetScrollback(cleared(), next?.chatCleared)
+    Object.assign(sample, next)
     draw()
   }
 })
@@ -1793,6 +1850,7 @@ source.onmessage = (e) => {
     const regular = ({ spotlight, spotStyle, ...rest }) => JSON.stringify(rest)
     const spotOnly = regular(prefs) === regular(p)
     if (!overlay && !spotOnly && (p.speechVolume === 0 || p.speechVoice !== prefs.speechVoice)) stopSpeech()
+    if (!preview && !overlay && !activityOnly) resetScrollback(prefs.chatCleared, p.chatCleared)
     prefs = live.prefs = p
     const auto = modal.querySelector('[name=autoReconnectChats]')
     if (auto) auto.checked = p.autoReconnectChats !== false
@@ -1867,6 +1925,7 @@ source.onmessage = (e) => {
     return
   }
   if (type === 'message') {
+    const old = earlier(p, prefs.chatCleared)
     if (p.text) {
       live.messages.push(p)
       if (live.messages.length > 800) live.messages.shift()
@@ -1877,13 +1936,13 @@ source.onmessage = (e) => {
     }
     if (preview) return
     if (!overlay) {
-      speak(p)
+      if (!old) speak(p)
       if (p.event) activity()
       if (isMention(p)) {
         left()
         if (view === 'mentions' && results && !filterText) results.push(p)
       }
-      if (paused && p.text) {
+      if (paused && p.text && !old) {
         backlog++
         jump()
       }

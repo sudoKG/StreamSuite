@@ -445,6 +445,22 @@ hr {
 #bar .people .icon {
   width: 17px;
 }
+@container (min-width: 580px) {
+  #bar .clear-chat {
+    width: auto;
+    gap: 7px;
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+  #bar .clear-chat .icon {
+    width: 16px;
+  }
+}
+@container (width < 580px) {
+  .clear-chat span {
+    display: none;
+  }
+}
 main {
   container-type: inline-size;
 }
@@ -596,6 +612,38 @@ main {
 #feed {
   padding: 9px 12px 6px;
   font-family: var(--f);
+}
+/* Even a single new line gets a full viewport below the old messages. */
+.current-chat {
+  min-height: calc(100% + 9px);
+  padding-top: 9px;
+  display: flow-root;
+}
+.chat-history-hint,
+.chat-boundary {
+  font-size: 13px;
+  gap: 8px;
+  color: var(--muted);
+}
+.chat-history-hint {
+  margin: 6px auto;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.chat-history-hint .icon {
+  width: 15px;
+}
+.chat-boundary {
+  display: flex;
+  align-items: center;
+  padding: 12px 14px;
+}
+.chat-boundary::before,
+.chat-boundary::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--strong);
 }
 .message {
   display: flex;

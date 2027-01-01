@@ -16,6 +16,14 @@ A free local multichat app for Windows and OBS. No StreamSuite account, subscrip
 
 The row above chat shows the full viewer total and a breakdown by platform, including in the chat dock and when you select one channel. The total adds up reported concurrent viewers across all channels, even those hidden from the OBS counter. A dash means the count is unavailable. Someone watching on two platforms can count twice. Connected means the reader is connected. The broadcaster may be offline. A public room can still receive chat while offline.
 
+## Clear the chat display
+
+Click **Clear chat** beside Search before your next stream. In a narrow dock, use the eraser icon. **All chats** clears the combined display and all channel overlays. Select a single channel first to clear just that channel. This only changes what StreamSuite displays. It does not delete messages on the platforms or from local history.
+
+Scroll up in the dashboard or dock to read earlier messages. Choose **Resume chat** to return to new messages. Scrolling back never brings old messages back onto the OBS chat overlay. The display stays cleared across restarts. Search and Saved still work within the 30-day retention period. Activity and the separate Spotlight source keep their own displays.
+
+After updating StreamSuite, refresh any already-open dashboard, dock and OBS chat browser source once so each loads the new controls.
+
 ## Channel support
 
 | Source | Setup | Limits |

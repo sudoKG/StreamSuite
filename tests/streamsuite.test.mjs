@@ -123,6 +123,7 @@ test('Application, SSE, channel pairing, activity, search, bookmarks, removal an
     '/overlay',
     '/activity',
     '/app.js',
+    '/chat-display.js',
     '/speech.js',
     '/natural.js',
     '/spotlight.html',
@@ -182,6 +183,13 @@ test('Application, SSE, channel pairing, activity, search, bookmarks, removal an
   assert.equal((await call({ op: 'search', terms: ['@local_test'] })).length, 1)
   await call({ op: 'save', id: arr[0].id })
   assert.equal((await call({ op: 'search', saved: true })).length, 1)
+  const chatCleared = { all: Date.now() }
+  await call({ op: 'prefs', values: { chatCleared } })
+  const afterClear = await state()
+  assert.deepEqual(afterClear.prefs.chatCleared, chatCleared)
+  assert.equal(afterClear.messages.length, 2)
+  assert.equal(afterClear.activity.length, 1)
+  assert.equal((await call({ op: 'search', saved: true }))[0].id, arr[0].id)
   const sent = await call({ op: 'send', ids: [id], text: 'Should fail' })
   assert.ok(sent[0].error)
   await call({ op: 'prefs', values: { overlayHidden: [id] } })
