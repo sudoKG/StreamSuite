@@ -10,7 +10,7 @@ import { prepareStorage } from './storage.mjs'
 import { randomUUID, randomBytes, createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { join, extname } from 'node:path'
-import { parseChannel, authorize, connect, action, json } from './providers.mjs'
+import { parseChannel, setYouTubeTarget, authorize, connect, action, json } from './providers.mjs'
 const root = fileURLToPath(new URL('.', import.meta.url))
 const port = Number(process.env.STREAMSUITE_PORT || process.env.RELAY_PORT || 4788),
   host = '127.0.0.1:' + port,
@@ -161,6 +161,7 @@ function remove(c, { remote, uid, timeout, all, by = 'Platform' }) {
 function start(c) {
   c.stop?.()
   delete c.chatId
+  if (c.platform === 'YouTube') delete c.liveId
   delete c.last
   delete c.key
   c.viewers = null
@@ -283,7 +284,9 @@ async function command(a, userAgent) {
     const item = parseChannel(a.platform, a.name)
     if (
       channels.some(
-        (c) => c.platform === item.platform && c.name.toLowerCase() === item.name.toLowerCase(),
+        (c) => c.platform === item.platform && (item.platform === 'YouTube' && item.video
+          ? c.video === item.video
+          : c.name.toLowerCase() === item.name.toLowerCase()),
       )
     )
       throw Error('This channel is already in your list')
@@ -388,6 +391,14 @@ async function command(a, userAgent) {
     })
   }
   const c = find(id)
+  if (op === 'youtubeTarget') {
+    setYouTubeTarget(c, a.url, channels)
+    delete c.title
+    persist()
+    counter.sync()
+    start(c)
+    return
+  }
   if (op === 'openSender') return senders.connect(c, a.browser ?? senders.preferred(userAgent))
   if (op === 'showSender') return senders.show(c)
   if (op === 'confirmSender' || op === 'signInSender' || op === 'disconnectSender') {

@@ -53,6 +53,10 @@ export function chatWindows(
       if (windows.get(w.c) !== w) return
       if (!present) return disconnect(w.c)
       if (!url) return
+      if (w.c.platform === 'YouTube' && url !== chatURL(w.c) && !w.busy) {
+        await navigate(w.c, false)
+        return
+      }
       const status = await inspect(w.page, w.c, url)
       if (url === w.url && !w.busy) report(w, status)
     } catch {
@@ -156,7 +160,10 @@ export function chatWindows(
     error: (c) => failures.get(c),
     restore,
     streamFound: (c) => {
-      if (waiting.has(c) && c.liveId) return restore(c)
+      if (c.platform !== 'YouTube' || !(c.liveId || c.video)) return
+      if (waiting.has(c)) return restore(c)
+      const w = windows.get(c)
+      if (w?.url && w.url !== chatURL(c)) return poll(w)
     },
     cancelWaiting: () => waiting.clear(),
     connect,

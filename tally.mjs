@@ -80,6 +80,10 @@ export class Counter {
       if (!platforms.includes(c.platform.toLowerCase())) continue
       keep.add(c.id)
       let source = this.sources.get(c.id)
+      if (source && c.platform === 'YouTube' && source.videoTarget !== c.video) {
+        this.sources.delete(c.id)
+        source = null
+      }
       if (!source) {
         let settings
         try {
@@ -87,6 +91,7 @@ export class Counter {
         } catch {}
         if (!settings) continue
         source = new Source(c.platform.toLowerCase(), settings, this.request)
+        if (c.platform === 'YouTube') source.videoTarget = c.video
         this.sources.set(c.id, source)
       }
       if (source.pending) continue

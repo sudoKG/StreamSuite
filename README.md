@@ -46,7 +46,7 @@ StreamSuite handles chat and browser overlays. Keep your encoder and any service
 | Platform | What to enter | Reading chat | Viewer count |
 | --- | --- | --- | --- |
 | **Twitch** | Login or channel URL | Public IRC when available, with Twitch, BTTV, FFZ and 7TV emotes | Yes |
-| **YouTube** | `@handle`, channel ID or watch URL | Public reader or authorized YouTube Data API | Yes |
+| **YouTube** | `@handle`, channel ID or [scheduled stream URL](docs/guide.md#scheduled-youtube-streams) | Public reader or authorized YouTube Data API | Yes |
 | **Kick** | Channel name or URL | Public chat checked every five seconds | Yes |
 | **Rumble** | Name, profile, channel or live video URL | Read-only, no extension or account linking | Use a profile or channel |
 | **TikTok LIVE** | `@handle` or TikTok LIVE URL | Built-in Windows reader · Experimental, read-only | When displayed |

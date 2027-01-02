@@ -267,13 +267,19 @@ test('Only previously confirmed, unmigrated Firefox channels are imported', asyn
 
 test('Startup opens each saved chat once and waits for a live YouTube ID', async (t) => {
   const opened = []
+  const navigated = []
   const root = process.env.LOCALAPPDATA
   process.env.LOCALAPPDATA ||= 'test'
   const sender = chatWindows(() => {}, new Map([['Firefox', 'test']]), {
     Firefox: () => ({
       async open(url) {
         opened.push(url)
-        return { close() {}, check: async () => true, inspect: async () => 'Ready' }
+        return {
+          close() {},
+          check: async () => true,
+          inspect: async () => 'Ready',
+          navigate: async (url) => navigated.push(url),
+        }
       },
     }),
   })
@@ -293,6 +299,10 @@ test('Startup opens each saved chat once and waits for a live YouTube ID', async
   yt.liveId = 'abcdefghijk'
   await Promise.all([sender.streamFound(yt), sender.streamFound(yt)])
   assert.deepEqual(opened, [chatURL(tw), chatURL(k), chatURL(yt)])
+  yt.liveId = 'newvideo123'
+  await sender.streamFound(yt)
+  assert.deepEqual(navigated, [chatURL(yt)])
+  assert.equal(sender.status(yt), 'Checking chat')
   sender.disconnect(tw)
   await sender.restore(tw)
   assert.equal(sender.status(tw), undefined)

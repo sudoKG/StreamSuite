@@ -37,6 +37,14 @@ After updating StreamSuite, refresh any already-open dashboard, dock and OBS cha
 
 Channel names and local history survive a restart. Public readers retry automatically. API sign-ins, private API URLs and pairing codes must be supplied again after restarting StreamSuite. The app does not import older platform archives, ProChat accounts or settings. Public readers can include some recent history on connection. Coverage varies by platform, and missing provider data cannot be recovered by StreamSuite.
 
+### Scheduled YouTube streams
+
+Add your channel handle once. The public reader checks again every 30 seconds while a scheduled chat is open and every two minutes during a live broadcast. If the channel starts a different live video, StreamSuite switches to its chat. It selects **Live chat** when available and keeps the default feed if YouTube declines the switch.
+
+To choose a particular broadcast, select the YouTube channel in the sidebar and click the gear beside its name. **YouTube stream URL** accepts watch links, live links and youtu.be shares. Click **Use this stream** to pin that video for chat, the viewer counter and any connected sending window. The choice survives a restart. Your local messages and channel settings stay in place.
+
+Choose **Auto-detect** in the same panel to follow the original handle again. If you originally added a video URL, replace the URL for each new broadcast or add a channel handle separately.
+
 ## Account access
 
 ### Send chat without developer keys

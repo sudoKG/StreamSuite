@@ -765,6 +765,31 @@ function readerPanel(c) {
     <small>Experimental · Read-only. Hiding the reader keeps it running. Sign in only on the platform page. StreamSuite uses a separate local browser profile.</small>
   </div>`
 }
+function youtubeStatus(c) {
+  const video = c.video || c.liveId
+  const mode = c.bridge ? 'Paired tab' : c.video ? 'Pinned stream' : 'Auto-detect'
+  const link = video && !c.bridge
+    ? ` · <a href="https://www.youtube.com/watch?v=${esc(video)}" target="_blank" rel="noreferrer">${esc(video)} ↗</a>`
+    : ''
+  return `<div class="row">${logo('YouTube')} YouTube<div class="grow"></div>${esc(c.status)}</div>
+    <p>${mode}${link}${c.note ? ' · ' + esc(c.note) : ''}</p>`
+}
+function youtubePanel(c) {
+  const directOnly = c.video && c.name === c.video
+  return `<div id="youtubeStatus">${youtubeStatus(c)}</div>
+    <form id="youtubeForm" class="stack panel" data-id="${esc(c.id)}">
+      <label for="youtubeUrl"><b>YouTube stream URL</b></label>
+      <input id="youtubeUrl" name="url" required placeholder="https://www.youtube.com/watch?v=…" value="${c.video ? 'https://www.youtube.com/watch?v=' + esc(c.video) : ''}">
+      <small>Paste a scheduled or live link to keep chat and viewer count on that video.${directOnly ? ' Replace it for the next stream.' : ' Auto-detect follows your channel when it goes live.'}${c.bridge ? ' This replaces the paired tab.' : ''}</small>
+      <div class="row"><button class="btn primary">Use this stream</button>
+        ${c.video && !directOnly ? btn('RefreshCw', 'youtubeAuto:' + c.id, 'Auto-detect') : ''}</div>
+    </form>`
+}
+async function changeYouTube(id, url) {
+  await api('youtubeTarget', { id, url })
+  close()
+  toast(url ? 'Connecting to the selected YouTube stream…' : 'Following the YouTube channel…')
+}
 function manage(id) {
   const c = live.channels.find((c) => c.id === id)
   if (!c) return account()
@@ -780,7 +805,7 @@ function manage(id) {
   }[p]
   dialog(
     c.name,
-    `<div class="stack">${live.builtInReaders && ['TikTok','X'].includes(p) ? readerPanel(c) : `<div class="row">${logo(p)} ${p}<div class="grow"></div>${esc(c.status)}</div>
+    `<div class="stack">${p === 'YouTube' ? youtubePanel(c) : live.builtInReaders && ['TikTok','X'].includes(p) ? readerPanel(c) : `<div class="row">${logo(p)} ${p}<div class="grow"></div>${esc(c.status)}</div>
  <p>${esc(c.note || c.title || 'Listening for messages')}</p>`}
  ${
    c.account
@@ -1490,6 +1515,7 @@ async function click(a) {
       await navigator.clipboard.writeText(key)
       toast('Pairing code copied')
     },
+    youtubeAuto: () => changeYouTube(id, ''),
     retry: async () => {
       await api('retry', { id })
       if ($('#readerPanel')) return
@@ -1606,6 +1632,9 @@ async function submit(f) {
       if (['TikTok', 'X'].includes(o.platform)) manage(id)
       return
     }
+    case 'youtubeForm':
+      if (!o.url.trim()) throw Error('Paste a YouTube stream URL')
+      return changeYouTube(f.dataset.id, o.url.trim())
     case 'oauthForm': {
       const url = await api('oauth', { ...o, id: f.dataset.id })
       dialog(
@@ -1873,6 +1902,11 @@ source.onmessage = (e) => {
       else if (el.dataset.status !== (c.sender || '') || el.dataset.account !== (c.account || '') ||
                el.dataset.error !== (c.senderError || ''))
         el.outerHTML = connectionPanel(c, detailPage === 'senders')
+    }
+    const ytForm = modal.open && $('#youtubeForm')
+    if (ytForm) {
+      const yt = p.find(c => c.id === ytForm.dataset.id)
+      if (yt) $('#youtubeStatus').innerHTML = youtubeStatus(yt)
     }
     const panel = modal.open && $('#readerPanel')
     if (panel) {

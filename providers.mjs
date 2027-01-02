@@ -1,6 +1,7 @@
 import { parseLiveChannel, readLivePage, usesReader } from './readers/index.mjs'
 import { parseRumble, readRumble } from './rumble.mjs'
 import { YTLiveChat } from './ytlc.mjs'
+import { broadcast, channelPage, chatContinuation, selectLiveChat } from './youtube.mjs'
 
 const enc = encodeURIComponent
 export const platforms = ['Twitch', 'YouTube', 'Kick', 'TikTok', 'X', 'Rumble']
@@ -10,14 +11,19 @@ export function parseChannel(platform, input) {
   if (!platforms.includes(platform)) throw Error('Choose a platform')
   let name = String(input || '').trim(),
     video = ''
+  if (platform === 'YouTube' && /^(?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be)\//i.test(name))
+    name = 'https://' + name
   if (/^https?:\/\//i.test(name)) {
     const url = new URL(name),
       path = url.pathname.split('/').filter(Boolean)
     if (platform === 'YouTube') {
-      video =
-        url.searchParams.get('v') ||
-        (url.hostname === 'youtu.be' ? path[0] : ['live', 'shorts'].includes(path[0]) ? path[1] : '') ||
-        ''
+      const host = url.hostname.replace(/^(?:www|m|music)\./, '')
+      if (!['youtube.com', 'youtu.be'].includes(host) || url.username || url.password || url.port)
+        throw Error('Use a YouTube channel or stream URL')
+      if (host === 'youtu.be') video = path[0]
+      else if (['watch', 'live_chat'].includes(path[0])) video = url.searchParams.get('v')
+      else if (['live', 'shorts', 'embed'].includes(path[0])) video = path[1]
+      if (video == null || (path[0] === 'watch' && !video)) throw Error('Use a YouTube watch URL with a video ID')
       name = video || (path[0] === 'channel' ? path[1] : path[0])
     } else name = path[0] === 'c' ? path[1] : path[0]
   }
@@ -27,6 +33,17 @@ export function parseChannel(platform, input) {
   if (platform === 'Twitch' && !/^\w{1,25}$/.test(name)) throw Error('Use the Twitch login name')
   if (video && !/^[a-zA-Z0-9_-]{11}$/.test(video)) throw Error('Use a YouTube watch URL with a video ID')
   return { platform, name, video }
+}
+export function setYouTubeTarget(c, url, channels) {
+  if (c.platform !== 'YouTube' || typeof url !== 'string') throw Error('Choose a YouTube channel')
+  const directOnly = c.video && c.name === c.video
+  const video = url === '' ? '' : parseChannel('YouTube', url).video
+  if (!video && (directOnly || url !== '')) throw Error('Paste a YouTube watch or live stream URL')
+  if (video && channels.some(other => other !== c && other.platform === 'YouTube' && other.video === video))
+    throw Error('This broadcast is already in your list')
+  if (directOnly) c.name = video
+  c.video = video
+  c.bridge = false
 }
 export async function json(url, options = {}) {
   const res = await fetch(url, { signal: AbortSignal.timeout(14000), redirect: 'error', ...options })
@@ -222,6 +239,7 @@ export function connect(c, { status, add, remove, counts }) {
   let closed = false,
     ws,
     yt,
+    discovery,
     retry,
     stopEvents,
     stats,
@@ -234,6 +252,7 @@ export function connect(c, { status, add, remove, counts }) {
     if (!closed) status(s, n)
   }
   function stop() {
+    clearTimeout(discovery)
     stopEvents?.()
     clearInterval(stats)
     if (ws) {
@@ -326,24 +345,29 @@ export function connect(c, { status, add, remove, counts }) {
     lastStats = 0
   async function officialYouTube() {
     if (!c.chatId || Date.now() - lastStats > 90000) {
-      if (!c.video && !c.chatId) {
-        const path = /^UC[\w-]{22}$/.test(c.name) ? 'channel/' + c.name : '@' + enc(c.name)
-        const page = await fetch('https://www.youtube.com/' + path + '/live', {
-          signal: AbortSignal.timeout(12000),
-        }).then((r) => r.text())
-        c.liveId = page.match(
-          /rel="canonical" href="https:\/\/www.youtube.com\/watch\?v=([\w-]{11})/,
-        )?.[1]
+      if (!c.video) {
+        const page = await channelPage(c.name).catch(() => '')
+        if (closed) return
+        const { id, live } = broadcast(page)
+        if (!c.chatId || (id && live && id !== c.liveId)) {
+          delete c.chatId
+          c.liveId = id
+          pageToken = ''
+        }
         if (!c.liveId) {
           const owner = (await api(c, 'channels?part=id&forHandle=' + enc(c.name))).items[0]?.id
-          if (owner === c.auth?.uid || c.name === c.auth?.uid)
-            c.liveId = (
+          if (closed) return
+          if (owner === c.auth?.uid || c.name === c.auth?.uid) {
+            const active = (
               await api(c, 'liveBroadcasts?part=id&broadcastStatus=active&broadcastType=all')
             ).items[0]?.id
+            if (closed) return
+            c.liveId = active
+          }
         }
       }
       if (closed) return
-      const v = await youtubeStats(c)
+      const v = await youtubeStats(c, () => !closed)
       if (closed) return
       counts(v.viewers, v.title)
       lastStats = Date.now()
@@ -404,41 +428,72 @@ export function connect(c, { status, add, remove, counts }) {
       Math.max(5000, r.pollingIntervalMillis || 5000),
     )
   }
-  async function youtube() {
+  async function youtube(prefetched) {
     if (c.auth) {
       try {
         await officialYouTube()
       } catch {
+        if (closed) return
         delete c.chatId
         pageToken = ''
         fail('Waiting for a broadcast. Check YouTube permissions and API quota.')
       }
       return
     }
+    let current
+    let firstPoll = true
     const client = (yt = new YTLiveChat({
       requestFrequency: 3000,
       fetchImplementation: async (url, opts) => {
-        const r = await fetch(url, opts)
-        if (opts.method !== 'GET' || !r.ok) return r
+        if (opts.method !== 'GET') {
+          const response = await fetch(url, {
+            ...opts, signal: AbortSignal.any([opts.signal, AbortSignal.timeout(20000)]),
+          })
+          if (!firstPoll || !response.ok) return response
+          firstPoll = false
+          const feed = await selectLiveChat(response, url, opts)
+          if (client === yt) {
+            report('Connected', current.scheduled && !c.video ? 'Scheduled chat · Watching for a live broadcast' : '')
+            if (!c.video) discovery = setTimeout(checkBroadcast, current.live ? 120000 : 30000)
+          }
+          return feed
+        }
+        const r = prefetched ? new Response(prefetched) : await fetch(url, {
+          ...opts, headers: { ...opts.headers, 'accept-language': 'en-US' },
+          signal: AbortSignal.any([opts.signal, AbortSignal.timeout(15000)]),
+        })
+        prefetched = null
+        if (!r.ok) return r
         const html = await r.text()
-        const id =
-          c.video ||
-          html.match(/rel="canonical" href="https:\/\/www.youtube.com\/watch\?v=([\w-]{11})/)?.[1]
-        const pos = html.indexOf('"liveChatRenderer":')
-        if (pos < 0) throw Error('Live chat unavailable')
-        const continuation = html
-          .slice(pos, pos + 60000)
-          .match(
-            /"(?:reloadContinuationData|invalidationContinuationData|timedContinuationData)"\s*:\s*\{\s*"continuation"\s*:\s*"([^"]+)"/,
-          )?.[1]
+        current = broadcast(html)
+        const id = c.video || current.id
+        if (!id || (current.id && current.id !== id)) throw Error('No matching broadcast')
+        const continuation = chatContinuation(html)
         if (!continuation) throw Error('No live chat continuation')
         return new Response(JSON.stringify({ videoId: id, continuation }) + html)
       },
     }))
+    // An upcoming stream can keep returning valid chat indefinitely while the
+    // channel goes live on another video. Check without dropping a working feed.
+    async function checkBroadcast() {
+      const html = await channelPage(c.name).catch(() => '')
+      if (yt !== client) return
+      const next = broadcast(html)
+      if (next.id && next.live && next.id !== c.liveId && chatContinuation(html)) {
+        stop()
+        delete c.liveId
+        report('Connecting', 'Switching to the live broadcast')
+        return youtube(html).catch(() => fail('Waiting for YouTube chat'))
+      }
+      if (next.id === c.liveId && next.live && !current.live) {
+        current = next
+        report('Connected')
+      }
+      discovery = setTimeout(checkBroadcast, current.live ? 120000 : 30000)
+    }
     client.on('initialPageLoaded', ({ liveId }) => {
       if (client !== yt) return
       c.liveId = liveId
-      report('Connected')
     })
     client.on('chatStopped', () => {
       if (client === yt) fail('Waiting for the next live stream')
@@ -447,11 +502,12 @@ export function connect(c, { status, add, remove, counts }) {
       if (client === yt) fail('No accessible live chat yet')
     })
     client.on('rawActionReceived', ({ rawAction: a }) => {
+      if (client !== yt) return
       const id = a?.markChatItemAsDeletedAction?.targetItemId
       if (id) remove({ remote: id })
     })
     client.on('chatReceived', ({ chatItem: m }) => {
-      if (m.isTicker) return
+      if (client !== yt || m.isTicker) return
       const images = {}
       const text = m.message
         .map((p) => {
@@ -594,10 +650,12 @@ export function connect(c, { status, add, remove, counts }) {
     stop()
   }
 }
-async function youtubeStats(c) {
+async function youtubeStats(c, active = () => true) {
   if (!c.liveId && !c.video) throw Error('Waiting for a live broadcast')
-  const v = (await api(c, 'videos?part=snippet,liveStreamingDetails&id=' + enc(c.liveId || c.video)))
+  const id = c.video || c.liveId
+  const v = (await api(c, 'videos?part=snippet,liveStreamingDetails&id=' + enc(id)))
     .items[0]
+  if (!active() || id !== (c.video || c.liveId)) throw Error('The broadcast changed')
   if (!v?.liveStreamingDetails?.activeLiveChatId) throw Error('No active YouTube chat')
   c.chatId = v.liveStreamingDetails.activeLiveChatId
   return {
